@@ -1,0 +1,6 @@
+{
+  "name": "node-gyp",
+  "version": "0.0.0",
+  "description": "Empty stub: better-sqlite3 ships prebuilds and its native build is disabled.",
+  "main": "index.js"
+}
