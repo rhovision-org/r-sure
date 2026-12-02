@@ -27,7 +27,9 @@
     "typescript": "^5.5.0"
   },
   "resolutions": {
-    "@vattr/toybox": "https://github.com/dckc/vattr97.git#workspace=@vattr/toybox&commit=c0fb2c53d3d19e5555eedf6f4936d8a324737608"
+    "@vattr/toybox": "https://github.com/dckc/vattr97.git#workspace=@vattr/toybox&commit=c0fb2c53d3d19e5555eedf6f4936d8a324737608",
+    "better-sqlite3": "npm:^13.2.0",
+    "tar": "npm:7.5.21"
   },
   "dependenciesMeta": {
     "better-sqlite3": {
