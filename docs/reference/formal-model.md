@@ -84,6 +84,8 @@ spec/lean/
   RSure/Model/Claim.lean         agreement, adjudication, settle once
   RSure/Model/Variance.lean      variance identity, derived rate, gap, loaded premium
   RSure/Model/Curve.lean         risk-curve delta, reflection/shift invariance, signal nonce
+  RSure/Model/Solvency.lean      required capital, capacity, variance cushion, ladder arithmetic
+  RSure/Model/Escrow.lean        Tier-0 escrow funding, settlement, refund and conservation
   RSure/Model/Oracle.lean        decide/execute/close
   RSure/Model/Books.lean         unique registration and lookup
   RSure/Model/System.lean        settlement composition and two-cell atomicity
@@ -112,6 +114,9 @@ spec/lean/
 | INV-12 | Pause does not block settlement | tool | `tools/check_pause_scope.py` |
 | INV-13 | Variance is risk | covered (estimator boundary) | `risk_is_variance`, `qualityVariance_le`, `loadedPremium_ge_expected`, `gapFlag_sound` |
 | INV-14 | Curve delta is a signal | model-only (curve boundary) | `relativeVarianceGap_reflect`, `relativeVarianceGap_shift`, `signalPut_same`, `signalPut_stale`, `signalPut_replace` |
+| INV-15 | Solvency / impairment | partial (arithmetic) | `requiredCapital_full`, `requiredCapital_le_exposure`, `capacityLimit_full` |
+| INV-16 | Escrow conservation | covered (model) | `escrow_balance_conserves`, `escrow_settle_conserves`, `escrow_expire_conserves`, `escrow_settle_once` |
+| INV-18 | Variance cushion | partial (arithmetic) | `requiredSolvency_mono_variance`, `requiredSolvency_full`, `requiredSolvency_bounds` |
 
 F-020 and F-021 are fixed: the payable is the documented three-way minimum, the
 aggregate guard propagates through Policy settlement, and terminal claim states are

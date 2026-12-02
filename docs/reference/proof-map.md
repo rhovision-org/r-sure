@@ -21,6 +21,9 @@
 | INV-12 | pause boundary | `tools/check_pause_scope.py` | none | tool |
 | INV-13 | `Variance.risk_is_variance` | `risk_is_variance`, `ssNum_reflect`, `ssNum_shift`, `qualityVariance_le`, `loadedPremium_ge_expected`, `gapFlag_sound` | C-041..C-047 | covered (estimator boundary) |
 | INV-14 | `Curve.relativeVarianceGap` | `relativeVarianceGap_reflect`, `relativeVarianceGap_shift`, `l1Minus_nonneg`, `l1Plus_nonneg`, `maxDev_nonneg`, `signalPut_same`, `signalPut_stale`, `signalPut_replace` | none | model-only (curve boundary) |
+| INV-15 | `Solvency.requiredCapital` | `requiredCapital_full`, `requiredCapital_le_exposure`, `requiredCapital_mono_exposure`, `capacityLimit_full` | none | partial (arithmetic; state gates wired) |
+| INV-16 | `Escrow.balance` | `escrow_balance_conserves`, `escrow_settle_conserves`, `escrow_expire_conserves`, `escrow_cancel_conserves`, `escrow_settle_once` | none | covered (model; wiring tested) |
+| INV-18 | `Solvency.requiredSolvency` | `requiredSolvency_mono_variance`, `requiredSolvency_full`, `requiredSolvency_bounds`, `requiredSolvency_zero` | none | partial (arithmetic; bind gate wired) |
 
 ## Cornerstone flows
 

@@ -290,6 +290,31 @@
         "Risk",
         "Clock"
       ]
+    },
+    "EscrowBook": {
+      "file": "20_escrow.rho",
+      "state_cells": [
+        "escrowBookState"
+      ],
+      "depends_on": [
+        "Payments",
+        "SureAdmin",
+        "Clock"
+      ]
+    },
+    "Escrow": {
+      "file": "20_escrow.rho",
+      "state_cells": [
+        "escrowState"
+      ],
+      "depends_on": [
+        "Payments",
+        "SureAdmin",
+        "Clock"
+      ],
+      "cross_cell_writers": [
+        "escrowBookState"
+      ]
     }
   }
 }

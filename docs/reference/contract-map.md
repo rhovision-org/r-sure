@@ -21,6 +21,7 @@
 | `17_policy.rho` | PolicyFactory, Policy | `policyState` |
 | `18_claim.rho` | ClaimFactory, Claim | `claimState` |
 | `19_books.rho` | PolicyBook, ClaimBook, VarianceSignalBook | `policyBookState`, `claimBookState`, `varianceSignalBookState` |
+| `20_escrow.rho` | EscrowBook, Escrow | `escrowBookState`, `escrowState` |
 
 ## Dependencies
 
@@ -38,6 +39,8 @@ PolicyFactory -> Policy -> SureMath/SureFund/Line/ClaimFactory
 ClaimFactory -> Claim -> Policy/RgenAdapter
 PolicyBook/ClaimBook -> Policy/Claim
 VarianceSignalBook -> Risk/Clock
+EscrowBook -> Payments/SureAdmin/Clock -> Escrow
+Escrow -> Payments/SureAdmin/Clock; writes escrowBookState on registration
 ```
 
 The graph is acyclic in `contracts/components.json`. Runtime resolution is per arm, so a

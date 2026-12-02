@@ -1,0 +1,859 @@
+// Escrow: the Tier-0 baseline. A provider posts fully collateralizing funds into a
+// contract-owned purse; an insured may claim up to that purse; the provider agrees an
+// amount, settlement pays it and refunds the remainder, and an unagreed escrow refunds at
+// expiry. There is no subscription, no leverage and no market: this is the form the ladder
+// falls back to when no underwriter or market exists.
+// Placeholders: __ROOT_URI__.
+new
+  EscrowBook, escrowBookState,
+  rl(`rho:registry:lookup`),
+  rs(`rho:registry:insertArbitrary`),
+  deployerId(`rho:rchain:deployerId`),
+  deployId(`rho:rchain:deployId`),
+  rootCh, c, ack,
+  authOwner, authIsOwner, resolveComponent, escrowResolve, escrowIsPaused, escrowNow,
+  escrowBookAdd, escrowBookByKey, escrowBookHasValue,
+  escrowPremium, escrowPolicy, escrowTermsHash,
+  escrowPartyOk, escrowAssetOk, escrowAmountOk, escrowPremiumOk, escrowPolicyOk,
+  escrowFirstRefusal, escrowReqOk, escrowEvidenceCheck,
+  escrowRoleCheck, escrowFundCheck, escrowFundedStatus, escrowClaimCheck,
+  escrowAgreeCheck, escrowExpireCheck,
+  escrowMakePurse, escrowDeposit, escrowMoveOut, escrowMove, escrowMaybeMove,
+  escrowFundApply, escrowSettlePay,
+  escrowMake
+in {
+  // @@INLINE:lib/Resolve.rho@@
+  // @@INLINE:lib/Auth.rho@@
+
+  contract escrowResolve(@key, ret) = {
+    resolveComponent!(key, *ret)
+  } |
+
+  contract escrowIsPaused(ret) = {
+    new aCh in {
+      escrowResolve!("component:admin", *aCh) |
+      for (@a <- aCh) {
+        match a {
+          (true, SureAdmin) => {
+            new pCh in {
+              @SureAdmin!("isPaused", *pCh) |
+              for (@p <- pCh) {
+                match p {
+                  (true, paused) => { ret!(paused) }
+                  _ => { ret!(true) }
+                }
+              }
+            }
+          }
+          _ => { ret!(true) }
+        }
+      }
+    }
+  } |
+
+  contract escrowNow(ret) = {
+    new cCh in {
+      escrowResolve!("component:clock", *cCh) |
+      for (@r <- cCh) {
+        match r {
+          (true, Clock) => { @Clock!("now", *ret) }
+          _ => { ret!((false, "clock unavailable")) }
+        }
+      }
+    }
+  } |
+
+  contract escrowBookAdd(@m, @key, @value, ret) = {
+    match m.get(key) {
+      Nil => { ret!(m.set(key, [value])) }
+      xs => { ret!(m.set(key, xs ++ [value])) }
+    }
+  } |
+
+  contract escrowBookByKey(@m, @key, ret) = {
+    match m.get(key) {
+      Nil => { ret!([]) }
+      xs => { ret!(xs) }
+    }
+  } |
+
+  contract escrowBookHasValue(@m, @keys, @i, @uri, ret) = {
+    if (i >= keys.length()) { ret!(false) }
+    else {
+      match m.get(keys.nth(i)) {
+        Nil => { escrowBookHasValue!(m, keys, i + 1, uri, *ret) }
+        v => {
+          if (v == uri) { ret!(true) }
+          else { escrowBookHasValue!(m, keys, i + 1, uri, *ret) }
+        }
+      }
+    }
+  } |
+
+  contract escrowPremium(@req, ret) = {
+    match req.get("premium") {
+      Nil => { ret!(0) }
+      p => { ret!(p) }
+    }
+  } |
+
+  contract escrowPolicy(@req, ret) = {
+    match req.get("evidencePolicy") {
+      Nil => { ret!("optional") }
+      p => { ret!(p) }
+    }
+  } |
+
+  contract escrowTermsHash(@req, ret) = {
+    match req.get("termsHash") {
+      Nil => { ret!("") }
+      h => { ret!(h) }
+    }
+  } |
+
+  contract escrowPartyOk(@insured, ret) = {
+    if (insured == Nil || insured.length() == 0) { ret!((false, "party")) }
+    else { ret!((true, Nil)) }
+  } |
+
+  contract escrowAssetOk(@assetId, ret) = {
+    if (assetId == Nil || assetId.length() == 0 || assetId.length() > 32) {
+      ret!((false, "asset"))
+    } else { ret!((true, Nil)) }
+  } |
+
+  contract escrowAmountOk(@target, ret) = {
+    if (target == Nil || target < 1 || target > 1000000000000) {
+      ret!((false, "amount"))
+    } else { ret!((true, Nil)) }
+  } |
+
+  contract escrowPremiumOk(@premium, ret) = {
+    if (premium == Nil || premium < 0 || premium > 1000000000000) {
+      ret!((false, "amount"))
+    } else { ret!((true, Nil)) }
+  } |
+
+  contract escrowPolicyOk(@policy, ret) = {
+    if (policy != "none" && policy != "optional" && policy != "required") {
+      ret!((false, "evidence"))
+    } else { ret!((true, Nil)) }
+  } |
+
+  contract escrowFirstRefusal(@results, @i, ret) = {
+    if (i >= results.length()) { ret!((true, Nil)) }
+    else {
+      match results.nth(i) {
+        (false, reason) => { ret!((false, reason)) }
+        _ => { escrowFirstRefusal!(results, i + 1, *ret) }
+      }
+    }
+  } |
+
+  contract escrowReqOk(@req, ret) = {
+    new premCh, polCh, partyCh, assetCh, amountCh, okPremCh, okPolCh in {
+      escrowPremium!(req, *premCh) |
+      escrowPolicy!(req, *polCh) |
+      for (@premium <- premCh; @policy <- polCh) {
+        escrowPartyOk!(req.get("insured"), *partyCh) |
+        escrowAssetOk!(req.get("assetId"), *assetCh) |
+        escrowAmountOk!(req.get("target"), *amountCh) |
+        escrowPremiumOk!(premium, *okPremCh) |
+        escrowPolicyOk!(policy, *okPolCh) |
+        for (@p <- partyCh; @a <- assetCh; @t <- amountCh; @op <- okPremCh;
+             @ol <- okPolCh) {
+          escrowFirstRefusal!([p, a, t, op, ol], 0, *ret)
+        }
+      }
+    }
+  } |
+
+  contract escrowEvidenceCheck(@policy, @evidence, ret) = {
+    match policy {
+      "required" => {
+        if (evidence.length() < 1) { ret!((false, "evidence")) }
+        else { ret!((true, Nil)) }
+      }
+      _ => { ret!((true, Nil)) }
+    }
+  } |
+
+  contract escrowRoleCheck(@s, @who, @role, ret) = {
+    match role {
+      "provider" => {
+        if (who != s.get("provider")) { ret!((false, "not provider")) }
+        else { ret!((true, Nil)) }
+      }
+      "insured" => {
+        if (who != s.get("insured")) { ret!((false, "not insured")) }
+        else { ret!((true, Nil)) }
+      }
+      _ => { ret!((false, "party")) }
+    }
+  } |
+
+  contract escrowFundCheck(@s, @amount, ret) = {
+    if (s.get("status") != "open") { ret!((false, "closed")) }
+    else {
+      if (amount < 1 || s.get("funded") + amount > s.get("target")) {
+        ret!((false, "amount"))
+      } else { ret!((true, Nil)) }
+    }
+  } |
+
+  contract escrowFundedStatus(@funded, @target, ret) = {
+    if (funded == target) { ret!("funded") } else { ret!("open") }
+  } |
+
+  contract escrowClaimCheck(@s, @amount, @evidence, ret) = {
+    if (s.get("status") != "funded") { ret!((false, "closed")) }
+    else {
+      if (amount < 1 || amount > s.get("funded")) { ret!((false, "amount")) }
+      else { escrowEvidenceCheck!(s.get("evidencePolicy"), evidence, *ret) }
+    }
+  } |
+
+  contract escrowAgreeCheck(@s, @amount, ret) = {
+    if (s.get("status") != "claimed") { ret!((false, "closed")) }
+    else {
+      match s.get("claim") {
+        Nil => { ret!((false, "closed")) }
+        cl => {
+          if (amount < 0 || amount > cl.get("amount")) { ret!((false, "amount")) }
+          else { ret!((true, Nil)) }
+        }
+      }
+    }
+  } |
+
+  contract escrowExpireCheck(@s, @now, ret) = {
+    if (s.get("status") == "agreed") { ret!((false, "agreed")) }
+    else {
+      if (s.get("status") == "settled" || s.get("status") == "expired"
+          || s.get("status") == "cancelled") {
+        ret!((false, "closed"))
+      } else {
+        if (now <= s.get("expiryHeight")) { ret!((false, "not expired")) }
+        else { ret!((true, s.get("funded") - s.get("paid"))) }
+      }
+    }
+  } |
+
+  contract escrowFundApply(@s, @purse, @payment, @amount, stateCell, ret) = {
+    new dCh, stCh in {
+      @purse!("deposit", payment, *dCh) |
+      escrowFundedStatus!(s.get("funded") + amount, s.get("target"), *stCh) |
+      for (@d <- dCh; @newStatus <- stCh) {
+        match d {
+          (true, _) => {
+            stateCell!(s.set("funded", s.get("funded") + amount)
+              .set("status", newStatus)
+              .set("nonce", s.get("nonce") + 1)) |
+            ret!((true, s.get("funded") + amount))
+          }
+          _ => { 1/0 }
+        }
+      }
+    }
+  } |
+
+  contract escrowMakePurse(@assetId, ret) = {
+    new pCh, iCh, puCh in {
+      escrowResolve!("component:payments", *pCh) |
+      for (@p <- pCh) {
+        match p {
+          (true, Payments) => {
+            @Payments!("issuer", assetId, *iCh) |
+            for (@i <- iCh) {
+              match i {
+                (true, brand, issuer) => {
+                  @issuer!("makeEmptyPurse", *puCh) |
+                  for (@pu <- puCh) {
+                    match pu {
+                      (true, purse) => { ret!((true, purse, brand, issuer)) }
+                      _ => { ret!(pu) }
+                    }
+                  }
+                }
+                _ => { ret!(i) }
+              }
+            }
+          }
+          _ => { ret!((false, "payments unavailable")) }
+        }
+      }
+    }
+  } |
+
+  contract escrowDeposit(@ownerId, @assetId, @payment, ret) = {
+    new pCh in {
+      escrowResolve!("component:payments", *pCh) |
+      for (@p <- pCh) {
+        match p {
+          (true, Payments) => {
+            new fCh in {
+              @Payments!("depositFacet", ownerId, assetId, *fCh) |
+              for (@fr <- fCh) {
+                match fr {
+                  (true, facet) => {
+                    new dCh in {
+                      @facet!("deposit", payment, *dCh) |
+                      for (@d <- dCh) {
+                        match d {
+                          (true, _) => { ret!((true, Nil)) }
+                          _ => { 1/0 }
+                        }
+                      }
+                    }
+                  }
+                  _ => { ret!(fr) }
+                }
+              }
+            }
+          }
+          _ => { ret!((false, "payments unavailable")) }
+        }
+      }
+    }
+  } |
+
+  contract escrowMoveOut(@purse, @brand, @amount, @facet, ret) = {
+    new wCh in {
+      @purse!("withdraw", (brand, amount), *wCh) |
+      for (@w <- wCh) {
+        match w {
+          (true, payment) => {
+            new dCh in {
+              @facet!("deposit", payment, *dCh) |
+              for (@d <- dCh) {
+                match d {
+                  (true, _) => { ret!((true, amount)) }
+                  _ => { 1/0 }
+                }
+              }
+            }
+          }
+          _ => { 1/0 }
+        }
+      }
+    }
+  } |
+
+  contract escrowMove(@purse, @brand, @amount, @ownerId, @assetId, ret) = {
+    new pCh in {
+      escrowResolve!("component:payments", *pCh) |
+      for (@p <- pCh) {
+        match p {
+          (true, Payments) => {
+            new fCh in {
+              @Payments!("depositFacet", ownerId, assetId, *fCh) |
+              for (@fr <- fCh) {
+                match fr {
+                  (true, facet) => {
+                    escrowMoveOut!(purse, brand, amount, facet, *ret)
+                  }
+                  _ => { ret!(fr) }
+                }
+              }
+            }
+          }
+          _ => { ret!((false, "payments unavailable")) }
+        }
+      }
+    }
+  } |
+
+  contract escrowMaybeMove(@purse, @brand, @amount, @ownerId, @assetId, ret) = {
+    if (amount < 1) { ret!((true, 0)) }
+    else { escrowMove!(purse, brand, amount, ownerId, assetId, *ret) }
+  } |
+
+  contract escrowSettlePay(@s, @purse, @brand, @assetId, @insured, @provider,
+                           @payAmount, @refundAmount, stateCell, ret) = {
+    new payCh in {
+      escrowMaybeMove!(purse, brand, payAmount, insured, assetId, *payCh) |
+      for (@p <- payCh) {
+        match p {
+          (true, _) => {
+            new refCh in {
+              escrowMaybeMove!(purse, brand, refundAmount, provider, assetId, *refCh) |
+              for (@r <- refCh) {
+                match r {
+                  (true, _) => {
+                    stateCell!(s.set("paid", s.get("paid") + payAmount)
+                      .set("refunded", s.get("refunded") + refundAmount)
+                      .set("status", "settled")
+                      .set("nonce", s.get("nonce") + 1)) |
+                    ret!((true, payAmount))
+                  }
+                  _ => { 1/0 }
+                }
+              }
+            }
+          }
+          _ => { 1/0 }
+        }
+      }
+    }
+  } |
+
+  // ---------- book ----------
+
+  contract EscrowBook(@"create", dId, @req, ret) = {
+    new pauseCh in {
+      escrowIsPaused!(*pauseCh) |
+      for (@paused <- pauseCh) {
+        if (paused) { ret!((false, "paused")) }
+        else {
+          new aCh, hCh, okCh, purseCh, premCh, polCh, hashCh in {
+            authOwner!(*dId, *aCh) |
+            escrowNow!(*hCh) |
+            escrowReqOk!(req, *okCh) |
+            escrowPremium!(req, *premCh) |
+            escrowPolicy!(req, *polCh) |
+            escrowTermsHash!(req, *hashCh) |
+            for (@(true, provider) <- aCh; @(true, now) <- hCh; @ok <- okCh;
+                 @premium <- premCh; @evidencePolicy <- polCh; @termsHash <- hashCh) {
+              match ok {
+                (false, reason) => { ret!((false, reason)) }
+                (true, Nil) => {
+                  if (req.get("insured") == provider) {
+                    ret!((false, "party"))
+                  } else {
+                    if (req.get("expiryHeight") <= now) {
+                      ret!((false, "expiry"))
+                    } else {
+                      escrowMakePurse!(req.get("assetId"), *purseCh) |
+                      for (@purseR <- purseCh) {
+                        match purseR {
+                          (true, purse, brand, issuer) => {
+                            escrowMake!(provider, req, premium, evidencePolicy,
+                                        termsHash, purse, brand, issuer, now, *ret)
+                          }
+                          _ => { ret!(purseR) }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } |
+
+  contract EscrowBook(@"escrow", @escrowId, ret) = {
+    for (@b <<- escrowBookState) {
+      match b.get("escrows").get(escrowId) {
+        Nil => { ret!((false, "unknown escrow")) }
+        uri => { ret!((true, uri)) }
+      }
+    }
+  } |
+
+  contract EscrowBook(@"escrows", ret) = {
+    for (@b <<- escrowBookState) { ret!((true, b.get("escrows"))) }
+  } |
+
+  contract EscrowBook(@"byProvider", @ownerId, ret) = {
+    for (@b <<- escrowBookState) {
+      new lCh in {
+        escrowBookByKey!(b.get("byProvider"), ownerId, *lCh) |
+        for (@l <- lCh) { ret!((true, l)) }
+      }
+    }
+  } |
+
+  contract EscrowBook(@"byInsured", @ownerId, ret) = {
+    for (@b <<- escrowBookState) {
+      new lCh in {
+        escrowBookByKey!(b.get("byInsured"), ownerId, *lCh) |
+        for (@l <- lCh) { ret!((true, l)) }
+      }
+    }
+  } |
+
+  contract EscrowBook(@"count", ret) = {
+    for (@b <<- escrowBookState) { ret!((true, b.get("count"))) }
+  } |
+
+  contract EscrowBook(@"verify", @uri, ret) = {
+    for (@b <<- escrowBookState) {
+      new kCh in {
+        kCh!(b.get("escrows").keys().toList()) |
+        for (@keys <- kCh) {
+          escrowBookHasValue!(b.get("escrows"), keys, 0, uri, *ret)
+        }
+      }
+    }
+  } |
+
+  // ---------- per-object ----------
+
+  contract escrowMake(@provider, @req, @premium, @evidencePolicy, @termsHash,
+                      @purse, @brand, @issuer, @now, ret) = {
+  new cfgProvider, cfgReq, cfgPurse, cfgBrand, cfgIssuer, cfgNow,
+      cfgPremium, cfgPolicy, cfgHash in {
+    cfgProvider!(provider) |
+    cfgReq!(req) |
+    cfgPurse!(purse) |
+    cfgBrand!(brand) |
+    cfgIssuer!(issuer) |
+    cfgNow!(now) |
+    cfgPremium!(premium) |
+    cfgPolicy!(evidencePolicy) |
+    cfgHash!(termsHash) |
+    for (@providerV <- cfgProvider; @reqV <- cfgReq; @purseV <- cfgPurse;
+         @brandV <- cfgBrand; @issuerV <- cfgIssuer; @nowV <- cfgNow;
+         @premiumV <- cfgPremium; @policyV <- cfgPolicy; @hashV <- cfgHash) {
+
+  new Escrow, escrowState, uriCh in {
+      escrowState!({
+        "id": "",
+        "uri": "",
+        "provider": providerV,
+        "insured": reqV.get("insured"),
+        "assetId": reqV.get("assetId"),
+        "target": reqV.get("target"),
+        "funded": 0,
+        "paid": 0,
+        "refunded": 0,
+        "premium": premiumV,
+        "premiumPaid": false,
+        "status": "open",
+        "expiryHeight": reqV.get("expiryHeight"),
+        "termsHash": hashV,
+        "evidencePolicy": policyV,
+        "claim": Nil,
+        "agreedAmount": 0,
+        "evidence": [],
+        "createdAt": nowV,
+        "nonce": 0
+      }) |
+
+      contract Escrow(@"info", ret2) = {
+        for (@s <<- escrowState) { ret2!((true, s)) }
+      } |
+
+      contract Escrow(@"evidence", ret2) = {
+        for (@s <<- escrowState) { ret2!((true, s.get("evidence"))) }
+      } |
+
+      contract Escrow(@"balance", ret2) = {
+        @purseV!("getCurrentAmount", *ret2)
+      } |
+
+      contract Escrow(@"fund", dId2, @payment, ret2) = {
+        new pauseCh in {
+          escrowIsPaused!(*pauseCh) |
+          for (@paused <- pauseCh) {
+            if (paused) { ret2!((false, "paused")) }
+            else {
+              new aCh, amtCh in {
+                authOwner!(*dId2, *aCh) |
+                @issuerV!("getAmountOf", payment, *amtCh) |
+                for (@(true, who) <- aCh; @amt <- amtCh) {
+                  match amt {
+                    (true, amount) => {
+                      for (@s <- escrowState) {
+                        new roleCh in {
+                          escrowRoleCheck!(s, who, "provider", *roleCh) |
+                          for (@role <- roleCh) {
+                            match role {
+                              (false, reason) => { escrowState!(s) | ret2!(role) }
+                              (true, Nil) => {
+                                new chkCh in {
+                                  escrowFundCheck!(s, amount, *chkCh) |
+                                  for (@chk <- chkCh) {
+                                    match chk {
+                                      (false, reason) => {
+                                        escrowState!(s) | ret2!(chk)
+                                      }
+                                      (true, Nil) => {
+                                        escrowFundApply!(s, purseV, payment, amount,
+                                                          *escrowState, *ret2)
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                    _ => { ret2!(amt) }
+                  }
+                }
+              }
+            }
+          }
+        }
+      } |
+
+      contract Escrow(@"payPremium", dId2, @payment, ret2) = {
+        new pauseCh in {
+          escrowIsPaused!(*pauseCh) |
+          for (@paused <- pauseCh) {
+            if (paused) { ret2!((false, "paused")) }
+            else {
+              new aCh, amtCh in {
+                authOwner!(*dId2, *aCh) |
+                @issuerV!("getAmountOf", payment, *amtCh) |
+                for (@(true, who) <- aCh; @amt <- amtCh) {
+                  match amt {
+                    (true, amount) => {
+                      for (@s <- escrowState) {
+                        new roleCh in {
+                          escrowRoleCheck!(s, who, "insured", *roleCh) |
+                          for (@role <- roleCh) {
+                            match role {
+                              (false, reason) => { escrowState!(s) | ret2!(role) }
+                              (true, Nil) => {
+                                if (s.get("premium") < 1 || amount != s.get("premium")
+                                    || s.get("premiumPaid")) {
+                                  escrowState!(s) | ret2!((false, "amount"))
+                                } else {
+                                  new pdCh in {
+                                    escrowDeposit!(s.get("provider"), s.get("assetId"),
+                                                   payment, *pdCh) |
+                                    for (@pd <- pdCh) {
+                                      match pd {
+                                        (true, _) => {
+                                          escrowState!(s.set("premiumPaid", true)
+                                            .set("nonce", s.get("nonce") + 1)) |
+                                          ret2!((true, amount))
+                                        }
+                                        _ => { 1/0 }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                    _ => { ret2!(amt) }
+                  }
+                }
+              }
+            }
+          }
+        }
+      } |
+
+      contract Escrow(@"claim", dId2, @amount, @evidence, ret2) = {
+        new aCh, hCh in {
+          authOwner!(*dId2, *aCh) |
+          escrowNow!(*hCh) |
+          for (@(true, who) <- aCh; @(true, now) <- hCh) {
+            for (@s <- escrowState) {
+              new roleCh in {
+                escrowRoleCheck!(s, who, "insured", *roleCh) |
+                for (@role <- roleCh) {
+                  match role {
+                    (false, reason) => { escrowState!(s) | ret2!(role) }
+                    (true, Nil) => {
+                      new chkCh in {
+                        escrowClaimCheck!(s, amount, evidence, *chkCh) |
+                        for (@chk <- chkCh) {
+                          match chk {
+                            (false, reason) => { escrowState!(s) | ret2!(chk) }
+                            (true, Nil) => {
+                              escrowState!(s.set("claim",
+                                  {"amount": amount, "evidence": evidence,
+                                   "proposedAt": now})
+                                .set("evidence", s.get("evidence") ++ evidence)
+                                .set("status", "claimed")
+                                .set("nonce", s.get("nonce") + 1)) |
+                              ret2!((true, amount))
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      } |
+
+      contract Escrow(@"agree", dId2, @amount, ret2) = {
+        new aCh in {
+          authOwner!(*dId2, *aCh) |
+          for (@(true, who) <- aCh) {
+            for (@s <- escrowState) {
+              new roleCh in {
+                escrowRoleCheck!(s, who, "provider", *roleCh) |
+                for (@role <- roleCh) {
+                  match role {
+                    (false, reason) => { escrowState!(s) | ret2!(role) }
+                    (true, Nil) => {
+                      new chkCh in {
+                        escrowAgreeCheck!(s, amount, *chkCh) |
+                        for (@chk <- chkCh) {
+                          match chk {
+                            (false, reason) => { escrowState!(s) | ret2!(chk) }
+                            (true, Nil) => {
+                              escrowState!(s.set("agreedAmount", amount)
+                                .set("status", "agreed")
+                                .set("nonce", s.get("nonce") + 1)) |
+                              ret2!((true, amount))
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      } |
+
+      contract Escrow(@"settle", ret2) = {
+        for (@s <- escrowState) {
+          if (s.get("status") != "agreed") {
+            escrowState!(s) | ret2!((false, "closed"))
+          } else {
+            escrowSettlePay!(s, purseV, brandV, s.get("assetId"), s.get("insured"),
+                             s.get("provider"), s.get("agreedAmount"),
+                             s.get("funded") - s.get("agreedAmount"),
+                             *escrowState, *ret2)
+          }
+        }
+      } |
+
+      contract Escrow(@"expire", ret2) = {
+        new hCh in {
+          escrowNow!(*hCh) |
+          for (@(true, now) <- hCh) {
+            for (@s <- escrowState) {
+              new chkCh in {
+                escrowExpireCheck!(s, now, *chkCh) |
+                for (@chk <- chkCh) {
+                  match chk {
+                    (false, reason) => { escrowState!(s) | ret2!((false, reason)) }
+                    (true, refundAmount) => {
+                      new mCh in {
+                        escrowMaybeMove!(purseV, brandV, refundAmount,
+                                         s.get("provider"), s.get("assetId"), *mCh) |
+                        for (@m <- mCh) {
+                          match m {
+                            (true, _) => {
+                              escrowState!(s.set("refunded",
+                                                    s.get("refunded") + refundAmount)
+                                .set("status", "expired")
+                                .set("nonce", s.get("nonce") + 1)) |
+                              ret2!((true, refundAmount))
+                            }
+                            _ => { 1/0 }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      } |
+
+      contract Escrow(@"cancel", dId2, ret2) = {
+        new aCh in {
+          authOwner!(*dId2, *aCh) |
+          for (@(true, who) <- aCh) {
+            for (@s <- escrowState) {
+              new roleCh in {
+                escrowRoleCheck!(s, who, "provider", *roleCh) |
+                for (@role <- roleCh) {
+                  match role {
+                    (false, reason) => { escrowState!(s) | ret2!(role) }
+                    (true, Nil) => {
+                      if (s.get("status") != "open") {
+                        escrowState!(s) | ret2!((false, "closed"))
+                      } else {
+                        new mCh in {
+                          escrowMaybeMove!(purseV, brandV, s.get("funded"),
+                                           s.get("provider"), s.get("assetId"), *mCh) |
+                          for (@m <- mCh) {
+                            match m {
+                              (true, _) => {
+                                escrowState!(s.set("refunded",
+                                                      s.get("refunded") + s.get("funded"))
+                                  .set("status", "cancelled")
+                                  .set("nonce", s.get("nonce") + 1)) |
+                                ret2!((true, s.get("funded")))
+                              }
+                              _ => { 1/0 }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      } |
+
+      rs!(bundle+{*Escrow}, *uriCh) |
+      for (@uri <- uriCh) {
+        for (@s2 <- escrowState) {
+          escrowState!(s2.set("uri", uri)) |
+          for (@b <- escrowBookState) {
+            match "esc:" ++ providerV ++ ":" ++ b.get("count").toString() {
+              id2 => {
+                new bpCh, biCh in {
+                  escrowBookAdd!(b.get("byProvider"), providerV, uri, *bpCh) |
+                  escrowBookAdd!(b.get("byInsured"), reqV.get("insured"), uri, *biCh) |
+                  for (@byProvider <- bpCh; @byInsured <- biCh) {
+                    escrowBookState!(b.set("escrows", b.get("escrows").set(id2, uri))
+                      .set("byProvider", byProvider)
+                      .set("byInsured", byInsured)
+                      .set("count", b.get("count") + 1)) |
+                    for (@s3 <- escrowState) {
+                      escrowState!(s3.set("id", id2)) |
+                      ret!((true, id2, uri))
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+  }
+  }
+} |
+
+  escrowBookState!({
+    "escrows": {},
+    "byProvider": {},
+    "byInsured": {},
+    "count": 0,
+    "nonce": 0
+  }) |
+
+  rl!(`__ROOT_URI__`, *rootCh) |
+  for (Root <- rootCh) {
+    rs!(bundle+{*EscrowBook}, *c) |
+    for (@uri <- c) {
+      Root!("register", "component:escrow-book", uri, 1, "escrow",
+            *deployerId, *ack) |
+      for (@r <- ack) { deployId!([uri]) }
+    }
+  }
+}

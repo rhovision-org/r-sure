@@ -12,9 +12,13 @@ new
   deployId(`rho:rchain:deployId`),
   rootCh, c, ack,
   authOwner, authIsOwner, resolveComponent, syndicateResolve,
-  bookAddClasses, bookByClass, classAllowed, profileOk, bookHasUri,
+  bookAddClasses, bookByClass, classAllowed, profileOk, profileSolvencyOk, profileChecks,
+  bookHasUri,
+  syndicateSolvency, syndicateFreeCapacity, syndicateRequired, syndicateRequiredAt,
+  syndicateCapacityBuild, syndicateClamp, syndicateDead, syndicateEfficiency,
   nowHeight, isPaused, makePurse, lineFactoryCreate, lineIdFor, syndicateMake,
   lineCreditCap, lineSettleCap, lineReleaseCap,
+  lineSettlePre, lineSettleMin, lineSettleStatus,
   lineSettleBalance, lineSettlePayments, lineSettleMove,
   syndicateWithdrawCheck, syndicateWithdrawPayments, syndicateWithdrawMove,
   syndicateOpenLineFactory, syndicateOpenLineGrant, syndicateOpenLineCreate,
@@ -167,6 +171,118 @@ contract authIsOwner(dId, @ownerId, ret) = {
     }
   } |
 
+  // Solvency ratio helpers. `solvencyBps` is the capital required per 10000 bps of written
+  // exposure: 10000 is full (1:1) collateralization and the default, lower values leverage.
+  contract profileSolvencyOk(@profile, ret) = {
+    match profile.get("solvencyBps") {
+      Nil => { ret!((true, 10000)) }
+      bps => {
+        if (bps < 2500 || bps > 10000) { ret!((false, "solvency")) }
+        else { ret!((true, bps)) }
+      }
+    }
+  } |
+
+  contract profileChecks(@ok, @sol, ret) = {
+    match ok {
+      (false, reason) => { ret!((false, reason)) }
+      (true, Nil) => {
+        match sol {
+          (false, reason) => { ret!((false, reason)) }
+          (true, solvencyBps) => { ret!((true, solvencyBps)) }
+        }
+      }
+    }
+  } |
+
+  contract syndicateSolvency(@s, ret) = {
+    match s.get("solvencyBps") {
+      Nil => { ret!(10000) }
+      bps => { ret!(bps) }
+    }
+  } |
+
+  contract syndicateFreeCapacity(@s, ret) = {
+    new bpsCh in {
+      syndicateSolvency!(s, *bpsCh) |
+      for (@bps <- bpsCh) {
+        match s.get("capital") * 10000 / bps
+              - s.get("committed") - s.get("written") {
+          freeCapacity => { ret!(freeCapacity) }
+        }
+      }
+    }
+  } |
+
+  contract syndicateRequiredAt(@s, @bps, ret) = {
+    match ((s.get("committed") + s.get("written")) * bps + 9999) / 10000 {
+      required => { ret!(required) }
+    }
+  } |
+
+  contract syndicateRequired(@s, ret) = {
+    new bpsCh in {
+      syndicateSolvency!(s, *bpsCh) |
+      for (@bps <- bpsCh) {
+        syndicateRequiredAt!(s, bps, *ret)
+      }
+    }
+  } |
+
+  contract syndicateClamp(@x, ret) = {
+    if (x < 0) { ret!(0) } else { ret!(x) }
+  } |
+
+  contract syndicateDead(@required, @capital, ret) = {
+    if (capital == 0) { ret!(0) }
+    else { ret!(required * 10000 / capital) }
+  } |
+
+  contract syndicateEfficiency(@written, @capital, ret) = {
+    if (capital == 0) { ret!(0) }
+    else { ret!(written * 10000 / capital) }
+  } |
+
+  contract syndicateCapacityBuild(@s, ret) = {
+    new bpsCh, fcCh, scCh, dmCh, efCh, fcapCh in {
+      syndicateSolvency!(s, *bpsCh) |
+      for (@bps <- bpsCh) {
+        match s.get("capital") * 10000 / bps {
+          limit => {
+            match ((s.get("committed") + s.get("written")) * bps + 9999) / 10000 {
+              required => {
+                syndicateClamp!(s.get("capital") - required, *fcCh) |
+                syndicateClamp!(required - s.get("capital"), *scCh) |
+                syndicateDead!(required, s.get("capital"), *dmCh) |
+                syndicateEfficiency!(s.get("written"), s.get("capital"), *efCh) |
+                fcapCh!(limit - s.get("committed") - s.get("written")) |
+                for (@freeCapital <- fcCh; @capitalShortfall <- scCh;
+                     @deadMoneyBps <- dmCh; @capitalEfficiencyBps <- efCh;
+                     @freeCapacity <- fcapCh) {
+                  ret!((true, {
+                    "capital": s.get("capital"),
+                    "committed": s.get("committed"),
+                    "written": s.get("written"),
+                    "solvencyBps": bps,
+                    "capacityLimit": limit,
+                    "free": s.get("capital") - s.get("committed") - s.get("written"),
+                    "freeCapacity": freeCapacity,
+                    "requiredCapital": required,
+                    "freeCapital": freeCapital,
+                    "capitalShortfall": capitalShortfall,
+                    "deadMoneyBps": deadMoneyBps,
+                    "capitalEfficiencyBps": capitalEfficiencyBps,
+                    "solvent": freeCapacity >= 0
+                  }))
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } |
+
   contract makePurse(@assetId, ret) = {
     new pCh, iCh, puCh in {
       syndicateResolve!("component:payments", *pCh) |
@@ -208,14 +324,18 @@ contract authIsOwner(dId, @ownerId, ret) = {
         if (paused) { ret!((false, "paused")) }
         else {
 
-    new aCh, pkCh, prCh, purseCh, dupCh in {
+    new aCh, pkCh, prCh, solCh, purseCh, dupCh in {
       authOwner!(*dId, *aCh) |
       dops!("pubKeyBytes", *dId, *pkCh) |
       profileOk!(profile, *prCh) |
-      for (@(true, ownerId) <- aCh; @pubKey <- pkCh; @ok <- prCh) {
-        match ok {
+      profileSolvencyOk!(profile, *solCh) |
+      for (@(true, ownerId) <- aCh; @pubKey <- pkCh; @ok <- prCh; @sol <- solCh) {
+        new chkCh in {
+        profileChecks!(ok, sol, *chkCh) |
+        for (@chk <- chkCh) {
+        match chk {
           (false, reason) => { ret!((false, reason)) }
-          (true, Nil) => {
+          (true, solvencyBps) => {
             for (@b <<- syndicateBookState) {
               match b.get("byOwner").get(ownerId) {
                 Nil => { dupCh!(Nil) }
@@ -225,20 +345,23 @@ contract authIsOwner(dId, @ownerId, ret) = {
             for (@dup <- dupCh) {
             match dup {
               Nil => {
-            makePurse!(profile.get("assetId"), *purseCh) |
-            for (@purseR <- purseCh) {
-              match purseR {
-                (true, purse, brand, issuer) => {
-                  syndicateMake!(ownerId, pubKey, profile, purse, brand, issuer, *ret)
+                makePurse!(profile.get("assetId"), *purseCh) |
+                for (@purseR <- purseCh) {
+                  match purseR {
+                    (true, purse, brand, issuer) => {
+                      syndicateMake!(ownerId, pubKey, profile, solvencyBps,
+                                     purse, brand, issuer, *ret)
+                    }
+                    _ => { ret!(purseR) }
+                  }
                 }
-                _ => { ret!(purseR) }
-              }
-            }
               }
               _ => { ret!(dup) }
             }
             }
           }
+        }
+        }
         }
       }
     }
@@ -333,6 +456,25 @@ contract authIsOwner(dId, @ownerId, ret) = {
     }
   } |
 
+  contract lineSettlePre(@s, @l, stateCell, @lineId, @claimId, @amount, @exposure,
+                         @targetOwner, @purse, @brand, ret2) = {
+    if (l.get("status") == "released") {
+      stateCell!(s) | ret2!((false, "released"))
+    } else {
+      match l.get("paidFor").get(claimId) {
+        Nil => {
+          if (amount < 0 || amount > exposure - l.get("paid")) {
+            stateCell!(s) | ret2!((false, "amount"))
+          } else {
+            lineSettleBalance!(s, l, *stateCell, lineId, claimId, amount,
+                               targetOwner, purse, brand, *ret2)
+          }
+        }
+        _ => { stateCell!(s) | ret2!((false, "already paid")) }
+      }
+    }
+  } |
+
   contract lineSettleCap(policyToken, @purse, @brand, @issuer, stateCell,
                          @lineId, @exposure, ret) = {
     new LineSettle in {
@@ -344,17 +486,8 @@ contract authIsOwner(dId, @ownerId, ret) = {
             match s.get("lines").get(lineId) {
               Nil => { stateCell!(s) | ret2!((false, "unknown line")) }
               l => {
-                match l.get("paidFor").get(claimId) {
-                  Nil => {
-                    if (amount < 0 || amount > exposure - l.get("paid")) {
-                      stateCell!(s) | ret2!((false, "amount"))
-                    } else {
-                      lineSettleBalance!(s, l, *stateCell, lineId, claimId, amount,
-                                         targetOwner, purse, brand, *ret2)
-                    }
-                  }
-                  _ => { stateCell!(s) | ret2!((false, "already paid")) }
-                }
+                lineSettlePre!(s, l, *stateCell, lineId, claimId, amount, exposure,
+                               targetOwner, purse, brand, *ret2)
               }
             }
           }
@@ -393,6 +526,30 @@ contract authIsOwner(dId, @ownerId, ret) = {
     }
   } |
 
+  contract lineSettleMin(@a, @b, @c, ret) = {
+    if (a < b) {
+      if (a < c) { ret!(a) } else { ret!(c) }
+    } else {
+      if (b < c) { ret!(b) } else { ret!(c) }
+    }
+  } |
+
+  // A payout that leaves the book below its required cushion impairs the syndicate. A
+  // non-impaired payout preserves the existing status (active or suspended).
+  contract lineSettleStatus(@s, @amount, ret) = {
+    new bpsCh in {
+      syndicateSolvency!(s, *bpsCh) |
+      for (@bps <- bpsCh) {
+        match (((s.get("written") - amount) * bps + 9999) / 10000
+               > (s.get("capital") - amount)) {
+          impaired => {
+            if (impaired) { ret!("impaired") } else { ret!(s.get("status")) }
+          }
+        }
+      }
+    }
+  } |
+
   contract lineSettleBalance(@s, @l, stateCell, @lineId, @claimId, @amount,
                              @targetOwner, @purse, @brand, ret2) = {
     new balCh in {
@@ -400,11 +557,12 @@ contract authIsOwner(dId, @ownerId, ret) = {
       for (@bal <- balCh) {
         match bal {
           (true, current) => {
-            if (current < amount) {
-              stateCell!(s) | ret2!((false, "insufficient"))
-            } else {
-              lineSettlePayments!(s, l, *stateCell, lineId, claimId, amount,
-                                  targetOwner, purse, brand, *ret2)
+            new payCh in {
+              lineSettleMin!(amount, current, s.get("capital"), *payCh) |
+              for (@pay <- payCh) {
+                lineSettlePayments!(s, l, *stateCell, lineId, claimId, pay,
+                                    targetOwner, purse, brand, *ret2)
+              }
             }
           }
           _ => { stateCell!(s) | ret2!(bal) }
@@ -426,14 +584,20 @@ contract authIsOwner(dId, @ownerId, ret) = {
                 for (@fr <- facetCh) {
                   match fr {
                     (true, facet) => {
-                      stateCell!(s.set("capital", s.get("capital") - amount)
-                        .set("written", s.get("written") - amount)
-                        .set("claimsPaid", s.get("claimsPaid") + amount)
-                        .set("lines", s.get("lines").set(lineId,
-                          l.set("paid", l.get("paid") + amount)
-                           .set("paidFor", l.get("paidFor").set(claimId, amount))))
-                        .set("nonce", s.get("nonce") + 1)) |
-                      lineSettleMove!(purse, brand, amount, facet, *ret2)
+                      new stCh in {
+                        lineSettleStatus!(s, amount, *stCh) |
+                        for (@newStatus <- stCh) {
+                          stateCell!(s.set("capital", s.get("capital") - amount)
+                            .set("written", s.get("written") - amount)
+                            .set("claimsPaid", s.get("claimsPaid") + amount)
+                            .set("status", newStatus)
+                            .set("lines", s.get("lines").set(lineId,
+                              l.set("paid", l.get("paid") + amount)
+                               .set("paidFor", l.get("paidFor").set(claimId, amount))))
+                            .set("nonce", s.get("nonce") + 1)) |
+                          lineSettleMove!(purse, brand, amount, facet, *ret2)
+                        }
+                      }
                     }
                     _ => { stateCell!(s) | ret2!(fr) }
                   }
@@ -445,10 +609,16 @@ contract authIsOwner(dId, @ownerId, ret) = {
         }
       }
     } else {
-      stateCell!(s.set("lines", s.get("lines").set(lineId,
-        l.set("paidFor", l.get("paidFor").set(claimId, 0))))
-        .set("nonce", s.get("nonce") + 1)) |
-      ret2!((true, 0))
+      new stCh in {
+        lineSettleStatus!(s, 0, *stCh) |
+        for (@newStatus <- stCh) {
+          stateCell!(s.set("lines", s.get("lines").set(lineId,
+            l.set("paidFor", l.get("paidFor").set(claimId, 0))))
+            .set("status", newStatus)
+            .set("nonce", s.get("nonce") + 1)) |
+          ret2!((true, 0))
+        }
+      }
     }
   } |
 
@@ -481,7 +651,9 @@ contract authIsOwner(dId, @ownerId, ret) = {
         if (amount < 1 || amount > available) {
           stateCell!(s) | ret2!((false, "amount"))
         } else {
-          if (amount > s.get("capital") - s.get("committed") - s.get("written")) {
+          if (amount > s.get("capital")
+                       - ((s.get("committed") + s.get("written"))
+                          * s.get("solvencyBps") + 9999) / 10000) {
             stateCell!(s) | ret2!((false, "capacity"))
           } else {
             syndicateWithdrawPayments!(s, m, *stateCell, who, amount,
@@ -641,7 +813,8 @@ contract authIsOwner(dId, @ownerId, ret) = {
     }
   } |
 
-  contract syndicateMake(@ownerId, @pubKey, @profile, @purse, @brand, @issuer, ret) = {
+  contract syndicateMake(@ownerId, @pubKey, @profile, @solvencyBps,
+                         @purse, @brand, @issuer, ret) = {
   new cfgOwnerId, cfgPubKey, cfgProfile, cfgPurse, cfgBrand, cfgIssuer in {
     cfgOwnerId!(ownerId) |
     cfgPubKey!(pubKey) |
@@ -670,6 +843,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
                       "quotes": {},
                       "lines": {},
                       "riskAppetite": profileV.get("riskAppetite"),
+                      "solvencyBps": solvencyBps,
                       "status": "active",
                       "nonce": 0
                     }) |
@@ -680,11 +854,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
 
                     contract Syndicate(@"capacity", ret2) = {
                       for (@s <<- syndicateState) {
-                        ret2!((true, {"capital": s.get("capital"),
-                                      "committed": s.get("committed"),
-                                      "written": s.get("written"),
-                                      "free": s.get("capital") - s.get("committed")
-                                              - s.get("written")}))
+                        syndicateCapacityBuild!(s, *ret2)
                       }
                     } |
 
@@ -816,7 +986,8 @@ contract authIsOwner(dId, @ownerId, ret) = {
                     } |
 
                     contract Syndicate(@"quote", dId2, @class, @slipId, @shareBps,
-                                      @exposure, @expiryHeight, slipToken, ret2) = {
+                                      @exposure, @expiryHeight, @requiredSolvencyBps,
+                                      slipToken, ret2) = {
     new pauseCh in {
       isPaused!(*pauseCh) |
       for (@paused <- pauseCh) {
@@ -844,7 +1015,13 @@ contract authIsOwner(dId, @ownerId, ret) = {
                                           || exposure < 1 || expiryHeight <= now) {
                                         syndicateState!(s) | ret2!((false, "quote"))
                                       } else {
-                                        if (exposure > s.get("capital") - s.get("committed")
+                                        if (s.get("solvencyBps")
+                                              < requiredSolvencyBps) {
+                                          syndicateState!(s) | ret2!((false, "solvency"))
+                                        } else {
+                                        if (exposure > s.get("capital") * 10000
+                                                      / s.get("solvencyBps")
+                                                      - s.get("committed")
                                                       - s.get("written")) {
                                           syndicateState!(s) | ret2!((false, "capacity"))
                                         } else {
@@ -960,6 +1137,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
                                             }
                                           }
                                         }
+                                        }
                                       }
                                     }
                                   }
@@ -1053,6 +1231,9 @@ contract authIsOwner(dId, @ownerId, ret) = {
         else {
 
                       for (@s <- syndicateState) {
+                        if (s.get("status") != "active") {
+                          syndicateState!(s) | ret2!((false, "not active"))
+                        } else {
                         match s.get("quotes").get(grantId) {
                           Nil => { syndicateState!(s) | ret2!((false, "unknown quote")) }
                           q => {
@@ -1075,6 +1256,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
                               }
                             }
                           }
+                        }
                         }
                       }
 
@@ -1109,9 +1291,58 @@ contract authIsOwner(dId, @ownerId, ret) = {
                             if (who != s.get("ownerId")) {
                               syndicateState!(s) | ret2!((false, "not owner"))
                             } else {
-                              syndicateState!(s.set("status", "active")
+                              if (s.get("capital")
+                                    < ((s.get("committed") + s.get("written"))
+                                       * s.get("solvencyBps") + 9999) / 10000) {
+                                syndicateState!(s) | ret2!((false, "capacity"))
+                              } else {
+                                syndicateState!(s.set("status", "active")
+                                                 .set("nonce", s.get("nonce") + 1)) |
+                                ret2!((true, Nil))
+                              }
+                            }
+                          }
+                        }
+                      }
+                    } |
+
+                    contract Syndicate(@"setSolvency", dId2, @newBps, ret2) = {
+                      new a2Ch in {
+                        authOwner!(*dId2, *a2Ch) |
+                        for (@(true, who) <- a2Ch) {
+                          for (@s <- syndicateState) {
+                            if (who != s.get("ownerId")) {
+                              syndicateState!(s) | ret2!((false, "not owner"))
+                            } else {
+                              if (newBps < 2500 || newBps > 10000) {
+                                syndicateState!(s) | ret2!((false, "bps"))
+                              } else {
+                                new bpsCh in {
+                                  syndicateSolvency!(s, *bpsCh) |
+                                  for (@bps <- bpsCh) {
+                                    if (newBps < bps
+                                        && (s.get("committed") > 0
+                                            || s.get("written") > 0)) {
+                                      syndicateState!(s) | ret2!((false, "book"))
+                                    } else {
+                                      new reqCh in {
+                                        syndicateRequiredAt!(s, newBps, *reqCh) |
+                                        for (@required <- reqCh) {
+                                          if (required > s.get("capital")) {
+                                            syndicateState!(s) |
+                                            ret2!((false, "capacity"))
+                                          } else {
+                                            syndicateState!(
+                                              s.set("solvencyBps", newBps)
                                                .set("nonce", s.get("nonce") + 1)) |
-                              ret2!((true, Nil))
+                                            ret2!((true, Nil))
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
                             }
                           }
                         }

@@ -355,6 +355,11 @@ arms:
   file: 10_syndicate.rho
   source: contracts/src/deploy/10_syndicate.rho
   visibility: public
+- component: Syndicate
+  arm: setSolvency
+  file: 10_syndicate.rho
+  source: contracts/src/deploy/10_syndicate.rho
+  visibility: public
 - component: Broker
   arm: info
   file: 11_broker.rho
@@ -917,6 +922,36 @@ arms:
   file: 04_math.rho
   source: contracts/src/deploy/04_math.rho
   visibility: public
+- component: SureMath
+  arm: requiredCapital
+  file: 04_math.rho
+  source: contracts/src/deploy/04_math.rho
+  visibility: public
+- component: SureMath
+  arm: capacityLimit
+  file: 04_math.rho
+  source: contracts/src/deploy/04_math.rho
+  visibility: public
+- component: SureMath
+  arm: solvencyStats
+  file: 04_math.rho
+  source: contracts/src/deploy/04_math.rho
+  visibility: public
+- component: SureMath
+  arm: requiredSolvency
+  file: 04_math.rho
+  source: contracts/src/deploy/04_math.rho
+  visibility: public
+- component: SureMath
+  arm: ladderTier
+  file: 04_math.rho
+  source: contracts/src/deploy/04_math.rho
+  visibility: public
+- component: SureMath
+  arm: settlePartial
+  file: 04_math.rho
+  source: contracts/src/deploy/04_math.rho
+  visibility: public
 - component: RgenAdapter
   arm: variance
   file: 05_rgen.rho
@@ -926,4 +961,89 @@ arms:
   arm: variance
   file: 12_risk.rho
   source: contracts/src/deploy/12_risk.rho
+  visibility: public
+- component: EscrowBook
+  arm: create
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: EscrowBook
+  arm: escrow
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: EscrowBook
+  arm: escrows
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: EscrowBook
+  arm: byProvider
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: EscrowBook
+  arm: byInsured
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: EscrowBook
+  arm: count
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: EscrowBook
+  arm: verify
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: info
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: evidence
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: balance
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: fund
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: payPremium
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: claim
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: agree
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: settle
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: expire
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
+  visibility: public
+- component: Escrow
+  arm: cancel
+  file: 20_escrow.rho
+  source: contracts/src/deploy/20_escrow.rho
   visibility: public

@@ -78,18 +78,35 @@ assumptions:
       VarianceSignalBook publishes the signed gap and the reflection-invariant shape/tail
       deltas between the value curve and the loss curve. It is a market signal, not a
       pricing rule or a consensus.
+  solvency.convention:
+    status: assumed
+    note: >-
+      The linear ramp from an assessed variance rate to a required solvency ratio is a
+      transparent convention, not a calibrated capital model. High variance forces
+      collateral, low variance admits leverage; the contracts validate the ratio and its
+      bounds but do not derive it from loss distributions (INV-18).
 
 invariants:
   INV-1:
-    statement: committed + written <= capital and free capacity is non-negative.
-    predicate: RSure.Model.Syndicate.SyndicateWF
-    status: covered
+    statement: >-
+      requiredCapital(committed + written, solvencyBps) <= capital and free capacity is
+      non-negative; at solvencyBps = 10000 this is committed + written <= capital.
+    predicate: RSure.Model.Solvency.requiredCapital
+    status: partial
+    note: >-
+      The Syndicate model tracks the full-collateral (10000 bps) specialization, where the
+      old free = capital - committed - written holds. The generalized arithmetic is proved
+      in RSure.Model.Solvency (requiredCapital is monotone and bounded, and the 1:1 rule
+      implies the ratio rule); the leveraged quote/openLine/withdrawal gates are contract
+      behaviour exercised by the local reducer and the solvency suite.
     theorems:
       - {name: RSure.Model.Syndicate.synd_quote_WF, strength: substantive, kind: preservation}
       - {name: RSure.Model.Syndicate.synd_openLine_WF, strength: substantive, kind: preservation}
       - {name: RSure.Model.Syndicate.synd_release_restores, strength: substantive, kind: preservation}
       - {name: RSure.Model.Syndicate.synd_payLoss_preserves_free, strength: substantive, kind: preservation}
       - {name: RSure.Model.Syndicate.synd_written_le_capital, strength: substantive, kind: invariant}
+      - {name: RSure.Model.Solvency.requiredCapital_le_capital_of_full, strength: substantive, kind: preservation}
+      - {name: RSure.Model.Solvency.requiredCapital_full, strength: substantive, kind: invariant}
 
   INV-2:
     statement: A bound slip has shares summing to 10000 bps and at least one line.
@@ -136,22 +153,36 @@ invariants:
       - {name: RSure.Model.Math.math_payable_zero_of_le_deductible, strength: substantive, kind: bound}
 
   INV-6:
-    statement: line payouts plus the central-fund cover equal the payable.
+    statement: >-
+      line payouts plus the central-fund cover plus the shortfall equal the payable.
     predicate: RSure.Model.System.system_settlement_conserves
-    status: covered
-    note: Conditional on the native total assumption and on the cover/payable split.
+    status: partial
+    note: >-
+      The full-payment composition is proved. On a leveraged book a partial payout records
+      the remainder as a shortfall; settlePartial_conserves proves pay + shortfall is
+      exactly the request, and settlePartial_sound bounds pay by the request and by capital.
+      The system-level composition with a shortfall is contract behaviour, exercised by the
+      settlement and solvency suites.
     theorems:
       - {name: RSure.Model.System.system_settlement_conserves, strength: substantive, kind: composition}
       - {name: RSure.Model.Policy.policy_settle_conserves, strength: substantive, kind: arithmetic}
       - {name: RSure.Model.Fund.fund_conserves, strength: substantive, kind: preservation}
+      - {name: RSure.Model.Solvency.settlePartial_conserves, strength: substantive, kind: arithmetic}
+      - {name: RSure.Model.Solvency.settlePartial_sound, strength: substantive, kind: bound}
 
   INV-7:
-    statement: paid <= exposure and exposure is backed by written capital.
+    statement: >-
+      paid <= exposure and amount <= exposure - paid; written exposure is backed by INV-1
+      (the old written <= capital is the solvencyBps = 10000 case).
     predicate: RSure.Model.Line.LineWF
     status: covered
-    note: The exposure-to-written link is the Syndicate invariant; the Line model proves the paid bound.
+    note: >-
+      The Line model proves the paid bound and the once-per-claim guard. The exposure-to-
+      written link is the capacity invariant; under leverage it is INV-1's ratio form, not
+      written <= capital.
     theorems:
       - {name: RSure.Model.Line.line_pay_bounded, strength: substantive, kind: preservation}
+      - {name: RSure.Model.Line.line_pay_once, strength: substantive, kind: preservation}
       - {name: RSure.Model.Syndicate.synd_written_le_capital, strength: substantive, kind: invariant}
 
   INV-8:
@@ -256,6 +287,64 @@ invariants:
       F-003 is closed by the source gate: new-risk arms consult isPaused and
       fail closed, while claims, settlement, expiry and refunds stay exempt.
     theorems: []
+
+  INV-15:
+    statement: >-
+      Required capital at the declared solvency ratio never exceeds capital; a payout that
+      breaches the ratio impairs the book and blocks new risk; withdrawing never goes below
+      the cushion and lowering the ratio on a live book is refused.
+    predicate: RSure.Model.Solvency.requiredCapital
+    status: partial
+    note: >-
+      The arithmetic core is proved: at 10000 bps the requirement equals exposure, the
+      requirement is monotone in exposure and in the ratio, and it never exceeds the
+      exposure at or below 100%. The partial-payout impairment rule, the withdrawal
+      cushion and the quote/openLine gates are contract behaviour wired in the Syndicate
+      state machine; they are not yet modelled here.
+    theorems:
+      - {name: RSure.Model.Solvency.requiredCapital_full, strength: substantive, kind: invariant}
+      - {name: RSure.Model.Solvency.requiredCapital_le_exposure, strength: substantive, kind: bound}
+      - {name: RSure.Model.Solvency.requiredCapital_mono_exposure, strength: substantive, kind: monotonicity}
+      - {name: RSure.Model.Solvency.capacityLimit_full, strength: substantive, kind: invariant}
+      - {name: RSure.Model.Solvency.settlePartial_sound, strength: substantive, kind: bound}
+
+  INV-16:
+    statement: >-
+      paid + refunded + balance = funded; a terminal escrow cannot settle, refund or cancel
+      twice; a settlement pays the agreed amount and refunds the remainder.
+    predicate: RSure.Model.Escrow.balance
+    status: covered
+    note: >-
+      Shallow escrow model. The conservation and terminal-refusal theorems are proved; the
+      Rholang wiring (Payments purse and facet moves, the status machine and the pause
+      matrix) is exercised by the local reducer and unit_escrow, not refined here.
+    theorems:
+      - {name: RSure.Model.Escrow.escrow_balance_conserves, strength: substantive, kind: invariant}
+      - {name: RSure.Model.Escrow.escrow_settle_conserves, strength: substantive, kind: preservation}
+      - {name: RSure.Model.Escrow.escrow_expire_conserves, strength: substantive, kind: preservation}
+      - {name: RSure.Model.Escrow.escrow_cancel_conserves, strength: substantive, kind: preservation}
+      - {name: RSure.Model.Escrow.escrow_settle_once, strength: substantive, kind: rejection}
+      - {name: RSure.Model.Escrow.escrow_fund_le_target, strength: substantive, kind: bound}
+      - {name: RSure.Model.Escrow.escrow_agree_le_funded, strength: substantive, kind: bound}
+
+  INV-18:
+    statement: >-
+      The variance cushion maps an assessed variance rate to a minimum solvency ratio in
+      [floor, 10000], monotone in variance, and an unassessed risk requires full
+      collateralization.
+    predicate: RSure.Model.Solvency.requiredSolvency
+    status: partial
+    note: >-
+      The cushion arithmetic is proved: zero variance returns the floor, variance 10000
+      returns full collateralization, the result is monotone in variance and stays in
+      [floor, 10000]. The Slip subscribe gate that applies the cushion is contract behaviour:
+      it passes the requirement to Syndicate quote and refuses "solvency"; it is exercised
+      by the local reducer and unit_solvency, not modelled here.
+    theorems:
+      - {name: RSure.Model.Solvency.requiredSolvency_mono_variance, strength: substantive, kind: monotonicity}
+      - {name: RSure.Model.Solvency.requiredSolvency_full, strength: substantive, kind: bound}
+      - {name: RSure.Model.Solvency.requiredSolvency_bounds, strength: substantive, kind: bound}
+      - {name: RSure.Model.Solvency.requiredSolvency_zero, strength: substantive, kind: invariant}
 
 primitives:
   CP-01:

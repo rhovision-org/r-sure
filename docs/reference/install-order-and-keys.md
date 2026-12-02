@@ -20,6 +20,7 @@
 17_policy.rho
 18_claim.rho
 19_books.rho
+20_escrow.rho
 ```
 
 Component keys registered in `SureRoot`:

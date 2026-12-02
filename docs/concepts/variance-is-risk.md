@@ -163,6 +163,22 @@ is zero. `Risk.assess` refuses a quoted premium below the minimum (`premium floo
 commercial `CoverTerms.premiumTotal` is unchanged in this pass; the floor and the gap live on
 the Risk, where the insured accepts them.
 
+## The solvency cushion
+
+The assessed variance also decides how far up the [ladder](insurance-ladder.md) a risk may
+go. The carrier's minimum solvency ratio is
+
+```text
+cushionBps = max(engineeringBps, insurerBps)          (unassessed => 10000)
+requiredSolvency(cushionBps) = 2500 + (10000 − 2500) × cushionBps / 10000
+```
+
+An unassessed risk requires full collateralization. `Slip("subscribe")` passes the
+requirement to `Syndicate("quote")`, which refuses `"solvency"` when the syndicate's declared
+`solvencyBps` is lower. Because `setSolvency` cannot lower a live book's ratio, bind inherits
+the check. The mapping is a transparent convention, not a calibrated capital model; see
+`solvency.convention` in the claims register.
+
 ## Worked example
 
 A value proposition declares quantity 400 bps and quality 1200 bps; the K-Asset snapshot

@@ -2,6 +2,8 @@ import RSure.Basic
 import RSure.Model.Math
 import RSure.Model.Variance
 import RSure.Model.Curve
+import RSure.Model.Solvency
+import RSure.Model.Escrow
 import RSure.Model.Terms
 import RSure.Model.Types
 import RSure.Model.Boundary

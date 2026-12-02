@@ -87,3 +87,18 @@ Insurance terms first, then r-sure terms.
 - **Slip**: the placing document; subscriptions sum to 10000 bps.
 - **Syndicate**: capacity provider with a contract-owned claims purse.
 - **Written**: capacity consumed by bound lines.
+- **Escrow**: the Tier-0 baseline. A provider funds the full target; the insured claims, the
+  provider agrees, settlement pays and refunds the remainder, and expiry refunds an
+  unagreed escrow. No leverage, no subscription, no market.
+- **Solvency ratio (`solvencyBps`)**: capital required per 10000 bps of written exposure.
+  `10000` is full collateralization (escrow economics); lower values are leverage.
+- **Dead money**: capital locked against exposure and unavailable for other use. In an
+  escrow the whole target is dead; a lower solvency ratio frees the surplus.
+- **Ladder**: the ordered insurance patterns from escrow (Tier 0) through underwriting,
+  syndication and novation to the Lloyd's chain (Tier 4).
+- **Novation / lay-off**: transferring a written line to another carrier so the ceding
+  syndicate's capital is freed before run-off.
+- **Impairment**: the state of a syndicate whose capital no longer covers its required
+  cushion after a payout; new quotes and line openings are refused until it is recapitalized.
+- **Variance cushion**: the minimum solvency ratio an assessed risk requires, from the
+  variance rate; a high-variance or unassessed risk requires full collateralization.

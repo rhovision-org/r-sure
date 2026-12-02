@@ -34,8 +34,31 @@ r-sure deliberately simplifies that to two layers: the syndicate claims purse, t
 the cover before paying the lines, so
 
 ```
-sum(line payouts) + fund cover == payable
+sum(line payouts) + fund cover + shortfall == payable
 ```
+
+## Leverage and shortfall
+
+A syndicate that declares a solvency ratio below 10000 backs its lines with less than their
+full exposure (see [Solvency and leverage](solvency-and-leverage.md)). A claim can therefore
+exceed the member capital behind it. Settlement does not refuse a valid claim: it pays the
+least of the requested share, the purse balance and the capital available.
+
+```text
+pay       = min(request, purse balance, capital)
+shortfall = request − pay
+```
+
+The line records the partial amount in `paidFor[claimId]`, the policy records
+`shortfall` on its claim entry, and the claim's `settle` returns the amount actually paid.
+The claim still consumes its full `payable` against the aggregate limit, so the same loss
+cannot be claimed again.
+
+If the payout leaves the syndicate below its required cushion, the syndicate is marked
+**impaired**: `quote`, `openLine`, `setSolvency` decreases, novation and `resume` are
+refused until members contribute more capital or the remaining exposure runs off. A fully
+paid claim never impairs a healthy book. Withdrawals are also bounded by the cushion, not
+just by a member's contributed capital.
 
 The fund is a governed safety net, not an automatic payer. That matches the discretionary
 character of Lloyd's central fund support and avoids an unauthorised drain path.

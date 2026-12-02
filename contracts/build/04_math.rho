@@ -9,6 +9,8 @@ new
   deployId(`rho:rchain:deployId`),
   rootCh, c, ack,
   sharesSum, planBuild,
+  solvencyLimit, solvencyRequired, solvencyClamp, solvencyDead, solvencyEfficiency,
+  solvencyStatsBuild, solvencySettleBuild, tierClassify,
   mathVerdictPenalty, mathValuesSum, mathValuesOk, mathSsSum,
   curveOk, curveOrdered, curveSum, curveAbs, curveFlag,
   curveL1, curveMirrorL1, curveMaxDev, curveMaxPointGap, curveMaxMirrorGap,
@@ -625,6 +627,187 @@ in {
           }
         }
       }
+    }
+  } |
+
+  // Solvency ratio arithmetic. `solvencyBps` is the capital required per 10000 bps of
+  // written exposure: 10000 is full (1:1) collateralization, lower values are leverage.
+  // The public arms validate their inputs and delegate to these pure helpers.
+  contract solvencyLimit(@capital, @solvencyBps, ret) = {
+    match capital * 10000 / solvencyBps {
+      limit => { ret!((true, limit)) }
+    }
+  } |
+
+  contract solvencyRequired(@exposure, @solvencyBps, ret) = {
+    match (exposure * solvencyBps + 9999) / 10000 {
+      required => { ret!((true, required)) }
+    }
+  } |
+
+  contract solvencyClamp(@x, ret) = {
+    if (x < 0) { ret!(0) } else { ret!(x) }
+  } |
+
+  contract solvencyDead(@required, @capital, ret) = {
+    if (capital == 0) { ret!(0) }
+    else { ret!(required * 10000 / capital) }
+  } |
+
+  contract solvencyEfficiency(@written, @capital, ret) = {
+    if (capital == 0) { ret!(0) }
+    else { ret!(written * 10000 / capital) }
+  } |
+
+  contract solvencyStatsBuild(@capital, @committed, @written, @solvencyBps, ret) = {
+    new lCh, rCh, fcCh, scCh, dmCh, efCh, fcapCh in {
+      solvencyLimit!(capital, solvencyBps, *lCh) |
+      solvencyRequired!(committed + written, solvencyBps, *rCh) |
+      for (@lr <- lCh; @rr <- rCh) {
+        match (lr, rr) {
+          ((true, limit), (true, required)) => {
+            solvencyClamp!(capital - required, *fcCh) |
+            solvencyClamp!(required - capital, *scCh) |
+            solvencyDead!(required, capital, *dmCh) |
+            solvencyEfficiency!(written, capital, *efCh) |
+            fcapCh!(limit - committed - written) |
+            for (@freeCapital <- fcCh; @capitalShortfall <- scCh;
+                 @deadMoneyBps <- dmCh; @capitalEfficiencyBps <- efCh;
+                 @freeCapacity <- fcapCh) {
+              ret!((true, {
+                "capital": capital,
+                "committed": committed,
+                "written": written,
+                "solvencyBps": solvencyBps,
+                "capacityLimit": limit,
+                "freeCapacity": freeCapacity,
+                "requiredCapital": required,
+                "freeCapital": freeCapital,
+                "capitalShortfall": capitalShortfall,
+                "deadMoneyBps": deadMoneyBps,
+                "capitalEfficiencyBps": capitalEfficiencyBps,
+                "solvent": freeCapacity >= 0
+              }))
+            }
+          }
+          _ => { ret!((false, "bps")) }
+        }
+      }
+    }
+  } |
+
+  contract SureMath(@"requiredCapital", @exposure, @solvencyBps, ret) = {
+    if (exposure < 0 || exposure > 1000000000000
+        || solvencyBps < 1 || solvencyBps > 10000) {
+      ret!((false, "bps"))
+    } else {
+      solvencyRequired!(exposure, solvencyBps, *ret)
+    }
+  } |
+
+  contract SureMath(@"capacityLimit", @capital, @solvencyBps, ret) = {
+    if (capital < 0 || capital > 1000000000000
+        || solvencyBps < 1 || solvencyBps > 10000) {
+      ret!((false, "bps"))
+    } else {
+      solvencyLimit!(capital, solvencyBps, *ret)
+    }
+  } |
+
+  contract SureMath(@"solvencyStats", @capital, @committed, @written, @solvencyBps, ret) = {
+    if (capital < 0 || capital > 1000000000000
+        || committed < 0 || committed > 1000000000000
+        || written < 0 || written > 1000000000000
+        || solvencyBps < 1 || solvencyBps > 10000) {
+      ret!((false, "bps"))
+    } else {
+      solvencyStatsBuild!(capital, committed, written, solvencyBps, *ret)
+    }
+  } |
+
+  // The variance cushion: a risk whose assessed variance is high needs a more
+  // conservative (higher) solvency ratio. At variance=0 the floor permits leverage;
+  // at variance=10000 the requirement is full 1:1 collateralization.
+  contract SureMath(@"requiredSolvency", @varianceBps, @floorBps, ret) = {
+    if (varianceBps < 0 || varianceBps > 10000
+        || floorBps < 1 || floorBps > 10000) {
+      ret!((false, "bps"))
+    } else {
+      match floorBps + ((10000 - floorBps) * varianceBps) / 10000 {
+        required => { ret!((true, required)) }
+      }
+    }
+  } |
+
+  contract tierClassify(@kind, @members, @lines, @novations, @fundCover, @leadSecond, ret) = {
+    match kind {
+      "escrow" => { ret!(0) }
+      "syndicate" => {
+        if (fundCover > 0 && leadSecond) { ret!(4) }
+        else {
+          if (novations > 0) { ret!(3) }
+          else {
+            if (members > 1 || lines > 1) { ret!(2) }
+            else { ret!(1) }
+          }
+        }
+      }
+      _ => { ret!(-1) }
+    }
+  } |
+
+  // The ladder rung is a derived label, not mutable state. `facts` carries the object
+  // kind and the count of members, lines, novations, fund cover and lead/second claims.
+  contract SureMath(@"ladderTier", @facts, ret) = {
+    match (facts.get("kind"), facts.get("members"), facts.get("lines"),
+           facts.get("novations"), facts.get("fundCover"), facts.get("leadSecond")) {
+      (kind, members, lines, novations, fundCover, leadSecond) => {
+        if (kind == Nil || members == Nil || lines == Nil || novations == Nil
+            || fundCover == Nil || leadSecond == Nil) {
+          ret!((false, "facts"))
+        } else {
+          new tCh in {
+            tierClassify!(kind, members, lines, novations, fundCover, leadSecond, *tCh) |
+            for (@t <- tCh) {
+              if (t < 0) { ret!((false, "kind")) }
+              else { ret!((true, t)) }
+            }
+          }
+        }
+      }
+    }
+  } |
+
+  // Partial settlement under leverage: pay what the purse and capital can cover, and
+  // report the shortfall and whether the remaining book is still solvent.
+  contract solvencySettleBuild(@requested, @purse, @capital, @written, @solvencyBps, ret) = {
+    new pCh, qCh, ncCh, nwCh in {
+      curveMin!(requested, purse, *pCh) |
+      for (@pm <- pCh) {
+        curveMin!(pm, capital, *qCh) |
+        for (@pay <- qCh) {
+          ncCh!(capital - pay) |
+          nwCh!(written - pay) |
+          for (@nc <- ncCh; @nw <- nwCh) {
+            match ((nw * solvencyBps + 9999) / 10000 > nc) {
+              impaired => { ret!((true, pay, requested - pay, nc, nw, impaired)) }
+            }
+          }
+        }
+      }
+    }
+  } |
+
+  contract SureMath(@"settlePartial", @requested, @purseBalance, @capital, @written,
+                   @solvencyBps, ret) = {
+    if (requested < 0 || requested > 1000000000000
+        || purseBalance < 0 || purseBalance > 1000000000000
+        || capital < 0 || capital > 1000000000000
+        || written < 0 || written > 1000000000000
+        || solvencyBps < 1 || solvencyBps > 10000) {
+      ret!((false, "amount"))
+    } else {
+      solvencySettleBuild!(requested, purseBalance, capital, written, solvencyBps, *ret)
     }
   } |
 

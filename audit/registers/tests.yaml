@@ -242,3 +242,18 @@ tests:
     asset/class/source/sign, summarise it, refuse a duplicate, and refuse an unassessed
     risk. The local reducer exercises the scalar and curve paths; the devnet suite is
     registered but not yet run.'
+- id: T-045
+  name: escrow
+  file: harness/unit_escrow.py
+  status: not_run
+  focus: 'Tier-0 escrow: create, fund, claim, agree, settle, payPremium, cancel and
+    refusals; the paid + refunded + balance = funded identity. The local reducer exercises
+    the settle path; the devnet suite is registered but not yet run.'
+- id: T-046
+  name: solvency
+  file: harness/unit_solvency.py
+  status: not_run
+  focus: 'Solvency ratio: capacity under leverage, the withdrawal cushion, setSolvency
+    changes, the variance-cushion subscribe refusal, and the 10000 default. The local
+    reducer exercises the arithmetic and capacity views; the devnet suite is registered
+    but not yet run.'

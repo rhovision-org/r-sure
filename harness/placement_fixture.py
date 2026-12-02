@@ -153,6 +153,7 @@ class Placement:
                  aggregate: int = 5000, per_claim: int = 1000,
                  deductible: int = 0, capital: int | None = None,
                  share_bps: int = 10000, broker_bps: int = 1000,
+                 solvency_bps: int = 10000,
                  fund_bps: int = 250, period_blocks: int = 1000,
                  expiry_blocks: int = 1000, notice_blocks: int = 1000,
                  asset_id: str = "REV", **term_overrides):
@@ -170,6 +171,7 @@ class Placement:
         self.capital = capital if capital is not None else aggregate + 1000
         self.share_bps = share_bps
         self.broker_bps = broker_bps
+        self.solvency_bps = solvency_bps
         self.fund_bps = fund_bps
         self.period_blocks = period_blocks
         self.expiry_blocks = expiry_blocks
@@ -287,6 +289,7 @@ class Placement:
             "name": f"syndicate:{self.name}"[:64],
             "assetId": self.asset_id,
             "riskAppetite": [self.class_],
+            "solvencyBps": self.solvency_bps,
         }
         reply = actors.invoke(
             book, "create", f"*dId, {_rl(profile)}", key=self.syndicate_owner)
@@ -303,7 +306,8 @@ class Placement:
 
     def add_syndicate(self, name: str, *, owner: str = "key12",
                       class_: str | None = None,
-                      capital: int | None = None) -> tuple[str, str, str]:
+                      capital: int | None = None,
+                      solvency_bps: int = 10000) -> tuple[str, str, str]:
         """Create and fund an extra syndicate under a distinct signing key.
 
         Suites use this to exercise a second subscription without a second placement.
@@ -318,6 +322,7 @@ class Placement:
             "name": f"syndicate:{name}"[:64],
             "assetId": self.asset_id,
             "riskAppetite": [class_ or self.class_],
+            "solvencyBps": solvency_bps,
         }
         reply = actors.invoke(book, "create", f"*dId, {_rl(profile)}", key=owner)
         if isinstance(reply, tuple) and reply[0] is True:

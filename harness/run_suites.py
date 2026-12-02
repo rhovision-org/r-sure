@@ -36,6 +36,8 @@ SUITES = {
     "payments": "unit_payments.py",
     "syndicate": "unit_syndicate.py",
     "capital": "unit_capital.py",
+    "solvency": "unit_solvency.py",
+    "escrow": "unit_escrow.py",
     "broker": "unit_broker.py",
     "risk": "unit_risk.py",
     "variance": "unit_variance.py",

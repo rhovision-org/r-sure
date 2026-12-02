@@ -25,10 +25,11 @@ pub enum ComponentKey {
     ClaimFactory,
     PolicyBook,
     ClaimBook,
+    EscrowBook,
 }
 
 impl ComponentKey {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Clock,
         Self::Verifier,
         Self::Codec,
@@ -49,6 +50,7 @@ impl ComponentKey {
         Self::ClaimFactory,
         Self::PolicyBook,
         Self::ClaimBook,
+        Self::EscrowBook,
     ];
 
     /// The registry key used by `SureRoot.resolve`.
@@ -74,6 +76,7 @@ impl ComponentKey {
             Self::ClaimFactory => "component:claim-factory",
             Self::PolicyBook => "component:policy-book",
             Self::ClaimBook => "component:claim-book",
+            Self::EscrowBook => "component:escrow-book",
         }
     }
 
@@ -96,6 +99,7 @@ impl ComponentKey {
             Self::PolicyFactory => "17_policy.rho",
             Self::ClaimFactory => "18_claim.rho",
             Self::PolicyBook | Self::ClaimBook => "19_books.rho",
+            Self::EscrowBook => "20_escrow.rho",
         }
     }
 
@@ -119,7 +123,8 @@ impl ComponentKey {
             | Self::SlipFactory
             | Self::LineFactory
             | Self::PolicyFactory
-            | Self::ClaimFactory => 0,
+            | Self::ClaimFactory
+            | Self::EscrowBook => 0,
             Self::PolicyBook => 0,
             Self::ClaimBook => 1,
         }

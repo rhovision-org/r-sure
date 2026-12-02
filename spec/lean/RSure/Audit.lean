@@ -2,6 +2,8 @@ import RSure.Basic
 import RSure.Model.Math
 import RSure.Model.Variance
 import RSure.Model.Curve
+import RSure.Model.Solvency
+import RSure.Model.Escrow
 import RSure.Model.Terms
 import RSure.Model.Root
 import RSure.Model.Admin
@@ -321,3 +323,33 @@ import RSure.Linear.Protocol
 #print axioms RSure.Model.Curve.signalPut_same
 #print axioms RSure.Model.Curve.signalPut_stale
 #print axioms RSure.Model.Curve.signalPut_replace
+#print axioms RSure.Model.Solvency.div_le_div_right_nat
+#print axioms RSure.Model.Solvency.requiredCapital_nonneg
+#print axioms RSure.Model.Solvency.requiredCapital_zero
+#print axioms RSure.Model.Solvency.requiredCapital_mono_exposure
+#print axioms RSure.Model.Solvency.requiredCapital_mono_bps
+#print axioms RSure.Model.Solvency.requiredCapital_full
+#print axioms RSure.Model.Solvency.requiredCapital_le_exposure
+#print axioms RSure.Model.Solvency.capacityLimit_zero_bps
+#print axioms RSure.Model.Solvency.capacityLimit_mono_capital
+#print axioms RSure.Model.Solvency.capacityLimit_full
+#print axioms RSure.Model.Solvency.requiredSolvency_mono_variance
+#print axioms RSure.Model.Solvency.requiredSolvency_zero
+#print axioms RSure.Model.Solvency.requiredSolvency_full
+#print axioms RSure.Model.Solvency.requiredSolvency_bounds
+#print axioms RSure.Model.Solvency.solvency_sound
+#print axioms RSure.Model.Solvency.settlePay_le_requested
+#print axioms RSure.Model.Solvency.settlePay_le_capital
+#print axioms RSure.Model.Solvency.settlePartial_conserves
+#print axioms RSure.Model.Solvency.settlePartial_sound
+#print axioms RSure.Model.Solvency.requiredCapital_le_capital_of_full
+#print axioms RSure.Model.Escrow.escrow_balance_conserves
+#print axioms RSure.Model.Escrow.escrow_fund_le_target
+#print axioms RSure.Model.Escrow.escrow_agree_le_funded
+#print axioms RSure.Model.Escrow.escrow_settle_conserves
+#print axioms RSure.Model.Escrow.escrow_expire_conserves
+#print axioms RSure.Model.Escrow.escrow_cancel_conserves
+#print axioms RSure.Model.Escrow.escrow_settle_once
+#print axioms RSure.Model.Escrow.escrow_expire_refuses_agreed
+#print axioms RSure.Model.Escrow.escrow_cancel_refuses_closed
+#print axioms RSure.Model.Escrow.escrow_reachable

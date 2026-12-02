@@ -13,7 +13,7 @@ ORDER = [
     "00_root.rho", "01_kernel.rho", "02_admin.rho", "03_terms.rho", "04_math.rho",
     "05_rgen.rho", "40_payments.rho", "15_distribution.rho", "16_fund.rho",
     "10_syndicate.rho", "11_broker.rho", "12_risk.rho", "13_slip.rho", "14_line.rho",
-    "17_policy.rho", "18_claim.rho", "19_books.rho",
+    "17_policy.rho", "18_claim.rho", "19_books.rho", "20_escrow.rho",
 ]
 EXPECTED_ROOTS = {"00_root.rho"}
 

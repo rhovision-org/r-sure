@@ -1,6 +1,7 @@
 import RSure.Basic
 import RSure.Model.Math
 import RSure.Model.Variance
+import RSure.Model.Solvency
 import RSure.Model.Types
 import RSure.Model.Syndicate
 import RSure.Model.Grant
@@ -14,6 +15,7 @@ import RSure.Model.Claim
 
 open RSure
 open RSure.Model.Math
+open RSure.Model.Solvency
 open RSure.Model.Types
 
 namespace RSure.Emit
@@ -177,6 +179,16 @@ def main : IO Unit := do
   IO.println s!"variance.gap.negative|3000,1000,1000|{Model.Variance.gapBps 3000 1000},{Model.Variance.gapFlag 3000 1000 1000}"
   IO.println s!"variance.load.mid|1000,2500,2000|{Model.Variance.loadedPremium 1000 2500 2000}"
   IO.println s!"variance.load.max|1000,10000,10000|{Model.Variance.loadedPremium 1000 10000 10000}"
+  IO.println s!"solvency.required.full|1000,10000|{requiredCapital 1000 BPS}"
+  IO.println s!"solvency.required.lever|1000,2500|{requiredCapital 1000 2500}"
+  IO.println s!"solvency.required.ceil|1001,2500|{requiredCapital 1001 2500}"
+  IO.println s!"solvency.required.zero|0,2500|{requiredCapital 0 2500}"
+  IO.println s!"solvency.capacity.full|1000,10000|{capacityLimit 1000 BPS}"
+  IO.println s!"solvency.capacity.lever|1000,2500|{capacityLimit 1000 2500}"
+  IO.println s!"solvency.cushion.zero|0,2500|{requiredSolvency 0 2500}"
+  IO.println s!"solvency.cushion.mid|4000,2500|{requiredSolvency 4000 2500}"
+  IO.println s!"solvency.cushion.full|10000,2500|{requiredSolvency BPS 2500}"
+  IO.println s!"solvency.cushion.floor|4000,10000|{requiredSolvency 4000 10000}"
 
 end RSure.Emit
 
