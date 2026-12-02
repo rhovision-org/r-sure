@@ -27,9 +27,24 @@
 ## Risk measure
 
 - `SureMath`: `bpsSum`, `share`, `lineExposures`, `premiumSplit`, `lineShares`, `payable`,
-  `settlePlan`, `varianceRate`, `varianceGap`, `loadedPremium`, `varianceStats`.
+  `settlePlan`, `varianceRate`, `varianceGap`, `loadedPremium`, `varianceStats`,
+  `requiredCapital`, `capacityLimit`, `solvencyStats`, `requiredSolvency`, `ladderTier`,
+  `settlePartial`.
 - `RgenAdapter`: `health`, `config`, `oracleFactory`, `credentialFactory`, `claimFactory`,
   `verifyCredential`, `verifyClaim`, `verifyProvenance`, `variance`, `admin`.
+
+## Solvency ladder
+
+- `SureMath.requiredCapital` — capital required against an exposure at a solvency ratio,
+  rounded up.
+- `SureMath.capacityLimit` — exposure a capital book may carry at a ratio, rounded down.
+- `SureMath.solvencyStats` — `{capacityLimit, freeCapacity, requiredCapital, freeCapital,
+  capitalShortfall, deadMoneyBps, capitalEfficiencyBps, solvent}` for a book.
+- `SureMath.requiredSolvency` — the variance cushion: minimum ratio for an assessed variance
+  rate, ramping from a floor to 10000.
+- `SureMath.ladderTier` — the derived rung from `{kind, members, lines, novations, fundCover,
+  leadSecond}`.
+- `SureMath.settlePartial` — the pay/shortfall/impairment projection for a leveraged book.
 
 ## Placing and policies
 
@@ -57,7 +72,14 @@
   `bySign`, `summary`.
 - `SureMath`: `share`, `premiumSplit`, `lineExposures`, `lineShares`, `payable`,
   `settlePlan`, `varianceRate`, `varianceGap`, `loadedPremium`, `varianceStats`,
-  `curveStats`, `curveDelta`.
+  `curveStats`, `curveDelta`, `requiredCapital`, `capacityLimit`, `solvencyStats`,
+  `requiredSolvency`, `ladderTier`, `settlePartial`.
+
+## Escrow (Tier 0)
+
+- `EscrowBook`: `create`, `escrow`, `escrows`, `byProvider`, `byInsured`, `count`, `verify`.
+- `Escrow`: `info`, `evidence`, `balance`, `fund`, `payPremium`, `claim`, `agree`, `settle`,
+  `expire`, `cancel`.
 
 ## Authority
 

@@ -8,6 +8,12 @@ several syndicates, a policy is a bound slip, and a claim is an adjudicated loss
 rata by the subscribing lines. Premiums and payouts settle in r-cash; engineering evidence
 comes from r-gen.
 
+Economically the market is a **ladder**. The floor is an [escrow](concepts/escrow-baseline.md):
+a provider funds the full loss amount, so the capital is dead until expiry. Above it, a
+[solvency ratio](concepts/solvency-and-leverage.md) lets the same capital back more exposure,
+and the existing subscription market carries the risk at scale. The rungs from escrow to the
+Lloyd's chain are described in [The insurance ladder](concepts/insurance-ladder.md).
+
 > **This is not an insurer and carries no regulatory approval.** Do not use it with real
 > funds. Read [Project status](orientation/project-status.md) first.
 

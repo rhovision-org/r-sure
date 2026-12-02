@@ -3689,3 +3689,389 @@ theorems:
   evidence: spec/lean/RSure/Model/Curve.lean
   reviewer: internal
   audit_line: true
+- id: TH-300
+  name: div_le_div_right_nat
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '{a b k : Nat} (h : a ≤ b) : a / k ≤ b / k'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-301
+  name: requiredCapital_nonneg
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(exposure bps : Nat) : 0 ≤ requiredCapital exposure bps'
+  axioms: []
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-302
+  name: requiredCapital_zero
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(bps : Nat) : requiredCapital 0 bps = 0'
+  axioms: []
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-303
+  name: requiredCapital_mono_exposure
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '{e1 e2 bps : Nat} (h : e1 ≤ e2) : requiredCapital e1 bps ≤ requiredCapital e2 bps'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-304
+  name: requiredCapital_mono_bps
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '{e b1 b2 : Nat} (h : b1 ≤ b2) : requiredCapital e b1 ≤ requiredCapital e b2'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-305
+  name: requiredCapital_full
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(exposure : Nat) : requiredCapital exposure BPS = exposure'
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-306
+  name: requiredCapital_le_exposure
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '{exposure bps : Nat} (h : bps ≤ BPS) : requiredCapital exposure bps ≤ exposure'
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-307
+  name: capacityLimit_zero_bps
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(capital : Nat) : capacityLimit capital 0 = 0'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-308
+  name: capacityLimit_mono_capital
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '{c1 c2 bps : Nat} (h : c1 ≤ c2) : capacityLimit c1 bps ≤ capacityLimit c2 bps'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-309
+  name: capacityLimit_full
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(capital : Nat) : capacityLimit capital BPS = capital'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-310
+  name: requiredSolvency_mono_variance
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '{v1 v2 floorBps : Nat} (h : v1 ≤ v2) : requiredSolvency v1 floorBps ≤ requiredSolvency v2 floorBps'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-311
+  name: requiredSolvency_zero
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(floorBps : Nat) : requiredSolvency 0 floorBps = floorBps'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-312
+  name: requiredSolvency_full
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '{floorBps : Nat} (h : floorBps ≤ BPS) : requiredSolvency BPS floorBps = BPS'
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-313
+  name: requiredSolvency_bounds
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '{varianceBps floorBps : Nat} (hv : varianceBps ≤ BPS) (hf : floorBps ≤ BPS) : floorBps ≤ requiredSolvency varianceBps floorBps ∧ requiredSolvency varianceBps floorBps ≤ BPS'
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-314
+  name: solvency_sound
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(exposure capital varianceBps floorBps : Nat) (hv : varianceBps ≤ BPS) (hf : floorBps ≤ BPS) : requiredCapital exposure BPS = exposure ∧ capacityLimit capital BPS = capital ∧ floorBps ≤ requiredSolvency varianceBps floorBps ∧ requiredSolvency varianceBps floorBps ≤ BPS'
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-315
+  name: settlePay_le_requested
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(requested purse capital : Nat) : settlePay requested purse capital ≤ requested'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-316
+  name: settlePay_le_capital
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(requested purse capital : Nat) : settlePay requested purse capital ≤ capital'
+  axioms:
+  - propext
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-317
+  name: settlePartial_conserves
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(requested purse capital : Nat) : settlePay requested purse capital + settleShortfall requested purse capital = requested'
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-318
+  name: settlePartial_sound
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '(requested purse capital : Nat) : settlePay requested purse capital ≤ requested ∧ settlePay requested purse capital ≤ capital ∧ settlePay requested purse capital + settleShortfall requested purse capital = requested'
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-319
+  name: requiredCapital_le_capital_of_full
+  module: RSure.Model.Solvency
+  kind: theorem
+  status: proved-model
+  statement: '{committed written capital bps : Nat} (h : committed + written ≤ capital) (hb : bps ≤ BPS) : requiredCapital (committed + written) bps ≤ capital'
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Solvency.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-320
+  name: escrow_balance_conserves
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    (s : EscrowState) (h : s.paid + s.refunded ≤ s.funded) : s.paid + s.refunded + balance s = s.funded
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-321
+  name: escrow_fund_le_target
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    (s s' : EscrowState) (amount : Nat) (h : fund s amount = some s') : s'.funded ≤ s'.target
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-322
+  name: escrow_agree_le_funded
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    (s s' : EscrowState) (amount : Nat) (h : agree s amount = some s') : s'.agreed ≤ s'.funded
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-323
+  name: escrow_settle_conserves
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    (s s' : EscrowState) (h : settle s = some s') (hp : s.paid = 0) (hr : s.refunded = 0) (ha : s.agreed ≤ s.funded) : s'.paid + s'.refunded = s.funded
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-324
+  name: escrow_expire_conserves
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    (s s' : EscrowState) (h : expire s = some s') (hp : s.paid = 0) (hr : s.refunded = 0) : s'.paid + s'.refunded = s.funded
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-325
+  name: escrow_cancel_conserves
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    (s s' : EscrowState) (h : cancel s = some s') (hp : s.paid = 0) (hr : s.refunded = 0) : s'.paid + s'.refunded = s.funded
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-326
+  name: escrow_settle_once
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    (s s' : EscrowState) (h : settle s = some s') : settle s' = none
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-327
+  name: escrow_expire_refuses_agreed
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    (s : EscrowState) (h : s.status = EscrowStatus.agreed) : expire s = none
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-328
+  name: escrow_cancel_refuses_closed
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    (s : EscrowState) (h : s.status ≠ EscrowStatus.open) : cancel s = none
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true
+- id: TH-329
+  name: escrow_reachable
+  module: RSure.Model.Escrow
+  kind: theorem
+  status: proved-model
+  statement: >-
+    ∃ s', fund freshEscrow 100 = some s' ∧ s'.funded = 100
+  axioms:
+  - propext
+  - Quot.sound
+  scope: shallow Lean component model; not a Rholang refinement
+  evidence: spec/lean/RSure/Model/Escrow.lean
+  reviewer: internal
+  audit_line: true

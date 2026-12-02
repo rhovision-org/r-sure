@@ -27,3 +27,6 @@ M8:
   audit: [check-audit, check-arm-inventory, audit-trace-check]
   devnet: [unit_conservation, unit_pause_scope, unit_cell_liveness, unit_factory_auth,
            unit_replay, unit_shortfall]
+M9:
+  suite: unit_escrow
+  also: [unit_solvency]

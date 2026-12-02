@@ -27,9 +27,9 @@
       "contracts": 8
     },
     "04_math.rho": {
-      "bytes": 13427,
+      "bytes": 18227,
       "depth": 18,
-      "contracts": 22
+      "contracts": 30
     },
     "05_rgen.rho": {
       "bytes": 12079,
@@ -37,9 +37,9 @@
       "contracts": 21
     },
     "10_syndicate.rho": {
-      "bytes": 25227,
-      "depth": 30,
-      "contracts": 33
+      "bytes": 30458,
+      "depth": 31,
+      "contracts": 46
     },
     "11_broker.rho": {
       "bytes": 5832,
@@ -52,9 +52,9 @@
       "contracts": 25
     },
     "13_slip.rho": {
-      "bytes": 21552,
+      "bytes": 22673,
       "depth": 34,
-      "contracts": 39
+      "contracts": 43
     },
     "14_line.rho": {
       "bytes": 3417,
@@ -72,7 +72,7 @@
       "contracts": 12
     },
     "17_policy.rho": {
-      "bytes": 13791,
+      "bytes": 13930,
       "depth": 25,
       "contracts": 20
     },
@@ -85,6 +85,11 @@
       "bytes": 13038,
       "depth": 21,
       "contracts": 19
+    },
+    "20_escrow.rho": {
+      "bytes": 18795,
+      "depth": 26,
+      "contracts": 36
     },
     "40_payments.rho": {
       "bytes": 5645,

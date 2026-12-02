@@ -113,6 +113,46 @@
       "input": "funded=100",
       "output": "100"
     },
+    "solvency.capacity.full": {
+      "input": "1000,10000",
+      "output": "1000"
+    },
+    "solvency.capacity.lever": {
+      "input": "1000,2500",
+      "output": "4000"
+    },
+    "solvency.cushion.floor": {
+      "input": "4000,10000",
+      "output": "10000"
+    },
+    "solvency.cushion.full": {
+      "input": "10000,2500",
+      "output": "10000"
+    },
+    "solvency.cushion.mid": {
+      "input": "4000,2500",
+      "output": "5500"
+    },
+    "solvency.cushion.zero": {
+      "input": "0,2500",
+      "output": "2500"
+    },
+    "solvency.required.ceil": {
+      "input": "1001,2500",
+      "output": "251"
+    },
+    "solvency.required.full": {
+      "input": "1000,10000",
+      "output": "1000"
+    },
+    "solvency.required.lever": {
+      "input": "1000,2500",
+      "output": "250"
+    },
+    "solvency.required.zero": {
+      "input": "0,2500",
+      "output": "0"
+    },
     "synd.openLine": {
       "input": "1000,400,0,400",
       "output": "ok:1000,0,400,600"

@@ -11,11 +11,14 @@
 
 # Concepts
 
+- [The insurance ladder](concepts/insurance-ladder.md)
 - [The Lloyd's model](concepts/lloyds-model.md)
 - [Subscription market](concepts/subscription-market.md)
 - [Premium allocation](concepts/premium-allocation.md)
 - [Claims and adjudication](concepts/claims-and-adjudication.md)
 - [Settlement and the central fund](concepts/settlement.md)
+- [Solvency and leverage](concepts/solvency-and-leverage.md)
+- [The escrow baseline](concepts/escrow-baseline.md)
 - [Evidence and r-gen](concepts/evidence.md)
 - [Variance is risk](concepts/variance-is-risk.md)
 - [Time, refusal and concurrency](concepts/time-and-refusal.md)
@@ -33,6 +36,7 @@
 - [Bind a policy](guides/bind-a-policy.md)
 - [Notify and settle a claim](guides/notify-a-claim.md)
 - [Adjudicate with r-gen](guides/adjudicate-with-rgen.md)
+- [Climb the ladder](guides/climb-the-ladder.md)
 
 # Reference
 

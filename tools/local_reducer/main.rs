@@ -48,6 +48,7 @@ const ORDER: &[&str] = &[
     "17_policy.rho",
     "18_claim.rho",
     "19_books.rho",
+    "20_escrow.rho",
 ];
 
 // Deterministic local-only admin keys. The secrets live in this process, are never
@@ -367,6 +368,146 @@ async fn check_curve_math(reducer: &mut Reducer, root: &str) -> Result<(), Error
     Ok(())
 }
 
+async fn check_solvency_math(reducer: &mut Reducer, root: &str) -> Result<(), Error> {
+    let checks = [
+        ("requiredCapital", ", 1000, 10000", "(true, 1000)"),
+        ("requiredCapital", ", 1001, 2500", "(true, 251)"),
+        ("capacityLimit", ", 3000, 2500", "(true, 12000)"),
+        ("requiredSolvency", ", 4000, 2500", "(true, 5500)"),
+        ("requiredSolvency", ", 10000, 2500", "(true, 10000)"),
+        (
+            "settlePartial",
+            ", 400, 1000, 600, 1000, 2500",
+            "(true, 400, 0, 200, 600, false)",
+        ),
+        (
+            "settlePartial",
+            ", 600, 1000, 600, 1000, 2500",
+            "(true, 600, 0, 0, 400, true)",
+        ),
+    ];
+    for (arm, args, expected) in checks {
+        let reply = reducer
+            .component_call(root, "component:suremath", arm, args)
+            .await?;
+        if reply.trim() != expected {
+            return Err(std::io::Error::other(format!(
+                "solvency {arm}{args}: expected {expected}, got {reply}"
+            ))
+            .into());
+        }
+    }
+    let stats = reducer
+        .component_call(
+            root,
+            "component:suremath",
+            "solvencyStats",
+            ", 3000, 2000, 0, 2500",
+        )
+        .await?;
+    for needle in [
+        "\"capacityLimit\" : 12000",
+        "\"freeCapacity\" : 10000",
+        "\"requiredCapital\" : 500",
+        "\"deadMoneyBps\" : 1666",
+        "\"solvent\" : true",
+    ] {
+        if !stats.contains(needle) {
+            return Err(std::io::Error::other(format!(
+                "solvencyStats missing {needle}: {stats}"
+            ))
+            .into());
+        }
+    }
+    println!("local-reducer: solvency stats, cushion and partial settlement -> {stats}");
+    Ok(())
+}
+
+async fn check_escrow(reducer: &mut Reducer, root: &str) -> Result<(), Error> {
+    // The provider is the default deployer; a second deterministic key is the insured.
+    reducer.set_deployer(deployer_key_of(1));
+    let insured = first_quoted(
+        &reducer
+            .deploy(
+                "new dops(`rho:rchain:deployerId:ops`), rev(`rho:rev:address`), \
+                 dId(`rho:rchain:deployerId`), pkCh, addrCh, \
+                 deployId(`rho:rchain:deployId`) in { \
+                 dops!(\"pubKeyBytes\", *dId, *pkCh) | \
+                 for (@pk <- pkCh) { rev!(\"fromPublicKey\", pk, *addrCh) } | \
+                 for (@a <- addrCh) { deployId!(a) } }",
+            )
+            .await?
+            .join(" "),
+    )
+    .ok_or_else(|| std::io::Error::other("escrow insured address"))?;
+    reducer.set_deployer(deployer_key_of(0));
+
+    let created = reducer
+        .component_call(
+            root,
+            "component:escrow-book",
+            "create",
+            &format!(
+                r#", *dId, {{"insured": "{insured}", "assetId": "REV", "target": 100, "expiryHeight": 1000, "premium": 0, "evidencePolicy": "optional"}}"#
+            ),
+        )
+        .await?;
+    let escrow_uri = find_uri(&created)
+        .ok_or_else(|| std::io::Error::other(format!("escrow create: {created}")))?;
+    let escrow_id = first_quoted(&created)
+        .ok_or_else(|| std::io::Error::other(format!("escrow create: {created}")))?;
+    println!("local-reducer: escrow {escrow_id} {escrow_uri}");
+
+    let funded = reducer.uri_call(&escrow_uri, "fund", ", *dId, 100").await?;
+    if !funded.contains("true") {
+        return Err(std::io::Error::other(format!("escrow fund: {funded}")).into());
+    }
+
+    // The insured claims, the provider agrees, and settlement is permissionless.
+    reducer.set_deployer(deployer_key_of(1));
+    let claimed = reducer
+        .uri_call(
+            &escrow_uri,
+            "claim",
+            r#", *dId, 100, [{"kind": "loss", "hash": "local"}]"#,
+        )
+        .await?;
+    if !claimed.contains("true") {
+        return Err(std::io::Error::other(format!("escrow claim: {claimed}")).into());
+    }
+    reducer.set_deployer(deployer_key_of(0));
+    let agreed = reducer.uri_call(&escrow_uri, "agree", ", *dId, 100").await?;
+    if !agreed.contains("true") {
+        return Err(std::io::Error::other(format!("escrow agree: {agreed}")).into());
+    }
+    let settled = reducer.uri_call(&escrow_uri, "settle", "").await?;
+    if !settled.contains("true") {
+        return Err(std::io::Error::other(format!("escrow settle: {settled}")).into());
+    }
+    let info = reducer.uri_call(&escrow_uri, "info", "").await?;
+    for needle in [
+        "\"status\" : \"settled\"",
+        "\"funded\" : 100",
+        "\"paid\" : 100",
+        "\"refunded\" : 0",
+    ] {
+        if !info.contains(needle) {
+            return Err(std::io::Error::other(format!(
+                "escrow info missing {needle}: {info}"
+            ))
+            .into());
+        }
+    }
+    let escrows = reducer
+        .component_call(root, "component:escrow-book", "escrows", "")
+        .await?;
+    if !escrows.contains(&escrow_uri) {
+        return Err(std::io::Error::other(format!("escrow book: {escrows}")).into());
+    }
+    println!("local-reducer: escrow funded, claimed, agreed and settled -> {info}");
+    Ok(())
+}
+
 async fn check_model_vectors(
     reducer: &mut Reducer,
     root: &str,
@@ -637,6 +778,8 @@ async fn run() -> Result<(), Error> {
     let vectors = check_model_vectors(&mut reducer, &root, &vectors_path()).await?;
     println!("local-reducer: {vectors} model vectors match SureMath");
     check_curve_math(&mut reducer, &root).await?;
+    check_solvency_math(&mut reducer, &root).await?;
+    check_escrow(&mut reducer, &root).await?;
 
     let address = reducer
         .deploy(
@@ -1284,9 +1427,9 @@ async fn run() -> Result<(), Error> {
     expect_refusal("premium below floor", &low_premium, "premium floor")?;
     let keys = reducer.deploy(&keys).await?.join(" ");
     let registered = keys.matches("component:").count();
-    if !keys.contains("true") || registered != 22 {
+    if !keys.contains("true") || registered != 23 {
         return Err(std::io::Error::other(format!(
-            "root keys: expected 22 components, got {registered}: {keys}"
+            "root keys: expected 23 components, got {registered}: {keys}"
         ))
         .into());
     }

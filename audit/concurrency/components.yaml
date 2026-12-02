@@ -839,3 +839,64 @@ components:
   evidence:
   - contracts/src/deploy/19_books.rho
   findings: []
+- component: EscrowBook
+  file: 20_escrow.rho
+  kind: singleton
+  state_cells:
+  - escrowBookState
+  cross_cell_writers: []
+  writers:
+  - create
+  readers:
+  - escrow
+  - escrows
+  - byProvider
+  - byInsured
+  - count
+  - verify
+  awaits_while_holding_state:
+  - 'create: Payments issuer/makeEmptyPurse, Clock, Admin'
+  value_moves: []
+  bundle_publication: top-level, closed
+  replay_guard: count
+  verdict: safe-by-inspection
+  review: reviews/EscrowBook.md
+  hazards: []
+  evidence:
+  - contracts/src/deploy/20_escrow.rho
+  findings: []
+- component: Escrow
+  file: 20_escrow.rho
+  kind: object
+  state_cells:
+  - escrowState
+  cross_cell_writers:
+  - escrowBookState
+  writers:
+  - fund
+  - payPremium
+  - claim
+  - agree
+  - settle
+  - expire
+  - cancel
+  readers:
+  - info
+  - evidence
+  - balance
+  awaits_while_holding_state:
+  - 'fund/payPremium: Payments issuer and depositFacet'
+  - 'settle/expire/cancel: Payments depositFacet and purse move'
+  value_moves:
+  - 'fund: payment into the escrow purse'
+  - 'payPremium: payment to the provider facet'
+  - 'settle: agreed amount to the insured, remainder to the provider'
+  - 'expire/cancel: funded remainder to the provider'
+  bundle_publication: per-object, closed
+  replay_guard: nonce and status
+  verdict: safe-by-inspection
+  review: reviews/Escrow.md
+  hazards: []
+  evidence:
+  - contracts/src/deploy/20_escrow.rho
+  findings: []

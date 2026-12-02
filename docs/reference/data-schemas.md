@@ -8,9 +8,19 @@ The canonical state shapes are in the contract sources. The important fields:
 
 `id`, `uri`, `ownerId`, `managerId`, `managerPubKey`, `name`, `assetId`, `capital`,
 `committed`, `written`, `premiums`, `claimsPaid`, `members`, `quotes`, `lines`,
-`riskAppetite`, `status`, `nonce`.
+`riskAppetite`, `solvencyBps`, `status`, `nonce`.
 
-`free = capital - committed - written`.
+`solvencyBps` is the capital required per 10000 bps of written exposure: `10000` is full
+(1:1) collateralization — the escrow-equivalent baseline and the default — and lower values
+are leverage. `free = capital - committed - written` remains the `10000` special case.
+
+The `capacity` read projects the book at its ratio:
+`{capital, committed, written, solvencyBps, capacityLimit, freeCapacity, requiredCapital,
+freeCapital, capitalShortfall, deadMoneyBps, capitalEfficiencyBps, solvent}`, where
+`requiredCapital = ceil((committed + written) * solvencyBps / 10000)`,
+`capacityLimit = floor(capital * 10000 / solvencyBps)`, `freeCapacity = capacityLimit -
+committed - written`, `deadMoneyBps` is the locked share of capital (10000 = all locked), and
+`capitalEfficiencyBps` is exposure per unit of capital.
 
 ## LineGrant
 
@@ -51,6 +61,19 @@ variance, assessmentBy, registeredAt, registeredBy}`. `summary` carries `count`,
 and absolute gap sums, the shape and maximum-deviation sums, and positive/negative/zero,
 rateFlagged and curveFlagged counts. `register` versions by the Risk nonce: same → duplicate,
 lower → stale, higher → replace.
+
+## Escrow
+
+`escrowBookState` is `{escrows, byProvider, byInsured, count, nonce}`. `escrows` maps an id
+`esc:<provider>:<count>` to the object URI; `byProvider` and `byInsured` are owner-indexed
+lists of URIs.
+
+A per-object `escrowState` is `{id, uri, provider, insured, assetId, target, funded, paid,
+refunded, premium, premiumPaid, status, expiryHeight, termsHash, evidencePolicy, claim,
+agreedAmount, evidence, createdAt, nonce}`. `status` is
+`open|funded|claimed|agreed|settled|expired|cancelled`. `claim` is
+`{amount, evidence, proposedAt}` or `Nil`. The conservation identity is
+`paid + refunded + balance = funded`.
 
 ## Slip
 

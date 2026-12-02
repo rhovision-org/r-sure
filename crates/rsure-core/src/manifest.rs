@@ -123,7 +123,8 @@ mod tests {
         "14_line.rho": [["rho:id:l"]],
         "17_policy.rho": [["rho:id:po"]],
         "18_claim.rho": [["rho:id:cl"]],
-        "19_books.rho": [["rho:id:pb", "rho:id:cb"]]
+        "19_books.rho": [["rho:id:pb", "rho:id:cb"]],
+        "20_escrow.rho": [["rho:id:eb"]]
       }
     }"#;
 

@@ -7,6 +7,12 @@ blockchain. It is modelled on how Lloyd's of London works: a group of backers (c
 **syndicates**) put up capital, a **broker** places a risk for a customer, several backers
 share that risk, and the resulting **policy** pays out if a covered loss happens.
 
+The market is a **ladder**, and escrow is its floor. A fully collateralized `Escrow` locks a
+provider's money until expiry — the "dead money" baseline. A `solvencyBps` ratio lets a
+syndicate back more exposure with the same capital, and the subscription market carries that
+risk at scale. The rungs from escrow to a Lloyd's-style chain are described in
+[The insurance ladder](docs/concepts/insurance-ladder.md).
+
 The code covers the whole insurance journey:
 
 - backers join a syndicate and reserve capacity;
@@ -31,7 +37,7 @@ It is designed to work with three sibling projects:
 |---|---|
 | **What is it?** | Open-source insurance primitives written in Rholang for the rholo stack. |
 | **Who is it for?** | Developers, researchers and auditors exploring on-chain insurance. |
-| **What does it cover?** | Syndicate capital, broker placing, subscriptions, policies, premiums, claims and settlement. |
+| **What does it cover?** | Escrow (Tier 0), solvency and leverage, syndicate capital, broker placing, subscriptions, policies, premiums, claims and settlement. |
 | **How is it built?** | Rholang contracts, a Rust client stack, a React web client, a Python devnet harness, a Lean model and an mdBook. |
 | **Where do I start?** | [Insurance basics](docs/primer/insurance-basics.md), then [Lloyd's for dummies](docs/primer/lloyds-for-dummies.md), then the [design philosophy](docs/primer/design-philosophy.md). |
 
@@ -54,8 +60,11 @@ mdBook.
 ## Core primitives
 
 - **SureRoot** — installer-gated component directory with 2-of-3 governance.
+- **EscrowBook / Escrow** — the Tier-0 baseline: fully funded collateral, a mutual claim and
+  agreement, a refund at expiry and the `paid + refunded + balance = funded` identity.
 - **SyndicateBook / Syndicate / LineGrant** — capital, capacity, quotes and one-shot
-  capacity reservations. A syndicate's claims purse is contract-owned.
+  capacity reservations. A syndicate's claims purse is contract-owned; `solvencyBps` sets
+  how much exposure its capital may back.
 - **BrokerBook / Broker** — registered intermediary with a licence hash and commission cap.
 - **RiskBook / Risk** — the insured's submission, the three insurability questions and
   r-gen evidence references.

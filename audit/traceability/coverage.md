@@ -4,12 +4,12 @@
 
 | Metric | Covered |
 |---|---|
-| Passed suites | 37/44 |
-| Public arms asserted by passing suites | 128/162 (79.0%) |
-| All registered arms asserted | 141/179 (78.8%) |
+| Passed suites | 37/46 |
+| Public arms asserted by passing suites | 128/186 (68.8%) |
+| All registered arms asserted | 141/203 (69.5%) |
 | Core flow arms asserted | 8/11 (72.7%) |
 | Fixed findings with a passing regression suite asserting a linked arm | 23/28 |
-| Invariants tracked | 14/14 |
+| Invariants tracked | 17/17 |
 
 A suite contributes only when it is `pass`, has at least one assertion and
 emits `covered_arms` in its `RSURE_RESULT` trailer. Stubs and zero-assertion

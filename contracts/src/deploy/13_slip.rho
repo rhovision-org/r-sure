@@ -13,6 +13,7 @@ new
   slipLeadSecond, slipOpenLines, slipStaleShares, slipDropShares, slipSharesState,
   slipBindRefuseStale, slipBindConsumedRefuse,
   slipExpireQuotes, mapKeys, slipReqOk, authOwner, slipStatus,
+  slipMax, slipRequired, slipRiskCushion, slipRequiredSolvency,
   slipSubscribe, slipFundDeposit, slipBindPolicy, slipRefund, authIsOwner,
   slipRefundPayments, slipRefundFacet, slipRefundMove,
   slipFundIssuer, slipFundAmount,
@@ -363,7 +364,60 @@ in {
     }
   } |
 
-  contract slipSubscribe(@s, dId, @syndicateUri, @shareBps, slipToken, ret) = {
+  // The variance cushion: the minimum solvency ratio a risk requires. An unassessed risk
+  // requires full collateralization (10000), so a leveraged syndicate cannot write it.
+  contract slipMax(@a, @b, ret) = {
+    if (a > b) { ret!(a) } else { ret!(b) }
+  } |
+
+  contract slipRequired(@variance, @floor, ret) = {
+    match floor + ((10000 - floor) * variance) / 10000 {
+      required => { ret!(required) }
+    }
+  } |
+
+  contract slipRiskCushion(@riskUri, ret) = {
+    new rCh, mCh in {
+      rl!(riskUri, *rCh) |
+      for (Risk <- rCh) {
+        Risk!("variance", *mCh) |
+        for (@m <- mCh) {
+          match m {
+            (true, v) => {
+              match v {
+                Nil => { ret!((true, 10000, 10000)) }
+                val => {
+                  ret!((true, val.get("engineeringBps"), val.get("insurerBps")))
+                }
+              }
+            }
+            _ => { ret!((true, 10000, 10000)) }
+          }
+        }
+      }
+    }
+  } |
+
+  contract slipRequiredSolvency(@riskUri, ret) = {
+    new cCh, mCh, qCh in {
+      slipRiskCushion!(riskUri, *cCh) |
+      for (@c <- cCh) {
+        match c {
+          (true, eng, ins) => {
+            slipMax!(eng, ins, *mCh) |
+            for (@v <- mCh) {
+              slipRequired!(v, 2500, *qCh) |
+              for (@r <- qCh) { ret!((true, r)) }
+            }
+          }
+          _ => { ret!(c) }
+        }
+      }
+    }
+  } |
+
+  contract slipSubscribe(@s, dId, @syndicateUri, @shareBps, @required,
+                         slipToken, ret) = {
     new synCh in {
       rl!(syndicateUri, *synCh) |
       for (Syndicate <- synCh) {
@@ -389,7 +443,7 @@ in {
                           new qCh in {
                             Syndicate!("quote", *dId, s.get("class"), s.get("id"),
                                        shareBps, exposureCap, s.get("expiryHeight"),
-                                       *slipToken, *qCh) |
+                                       required, *slipToken, *qCh) |
                             for (@q <- qCh) {
                               match q {
                                 (true, grantId, grantUri) => {
@@ -847,19 +901,30 @@ in {
             if (shareBps < 1 || shareBps > 10000) {
               slipState!(s) | ret2!((false, "share"))
             } else {
-              new subCh in {
-                slipSubscribe!(s, *dId, syndicateUri, shareBps, *slipTokenV, *subCh) |
-                for (@r <- subCh) {
-                  match r {
-                    (true, grantId, grantUri, shares2, lead, second, st) => {
-                      slipState!(s.set("shares", shares2)
-                                  .set("lead", lead)
-                                  .set("second", second)
-                                  .set("status", st)
-                                  .set("nonce", s.get("nonce") + 1)) |
-                      ret2!((true, grantId, grantUri))
+              new reqCh in {
+                slipRequiredSolvency!(s.get("riskUri"), *reqCh) |
+                for (@req <- reqCh) {
+                  match req {
+                    (true, required) => {
+                      new subCh in {
+                        slipSubscribe!(s, *dId, syndicateUri, shareBps, required,
+                                       *slipTokenV, *subCh) |
+                        for (@r <- subCh) {
+                          match r {
+                            (true, grantId, grantUri, shares2, lead, second, st) => {
+                              slipState!(s.set("shares", shares2)
+                                          .set("lead", lead)
+                                          .set("second", second)
+                                          .set("status", st)
+                                          .set("nonce", s.get("nonce") + 1)) |
+                              ret2!((true, grantId, grantUri))
+                            }
+                            _ => { slipState!(s) | ret2!(r) }
+                          }
+                        }
+                      }
                     }
-                    _ => { slipState!(s) | ret2!(r) }
+                    _ => { slipState!(s) | ret2!(req) }
                   }
                 }
               }

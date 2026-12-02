@@ -139,8 +139,8 @@ contract authIsOwner(dId, @ownerId, ret) = {
     }
   } |
 
-  contract payLinePlan(@lines, @i, @claimId, @insured, policyToken, ret) = {
-    if (i >= lines.length()) { ret!((true, Nil)) }
+  contract payLinePlan(@lines, @i, @claimId, @insured, policyToken, @paid, ret) = {
+    if (i >= lines.length()) { ret!((true, paid)) }
     else {
       match lines.nth(i) {
         l => {
@@ -151,9 +151,9 @@ contract authIsOwner(dId, @ownerId, ret) = {
                 Line!("pay", *policyToken, claimId, l.get("amount"), insured, *pCh) |
                 for (@pr <- pCh) {
                   match pr {
-                    (true, _) => {
+                    (true, amount) => {
                       payLinePlan!(lines, i + 1, claimId, insured,
-                                   *policyToken, *ret)
+                                   *policyToken, paid + amount, *ret)
                     }
                     _ => { 1/0 }
                   }
@@ -354,19 +354,25 @@ contract authIsOwner(dId, @ownerId, ret) = {
           match pl {
             (true, lineAmounts) => {
               new payCh in {
-                payLinePlan!(lineAmounts, 0, claimId, insured, *policyToken, *payCh) |
+                payLinePlan!(lineAmounts, 0, claimId, insured, *policyToken, 0,
+                             *payCh) |
                 for (@pr <- payCh) {
                   match pr {
-                    (true, Nil) => {
-                      stateCell!(s.set("aggregatePaid",
-                          s.get("aggregatePaid") + payable)
-                        .set("aggregateRemaining",
-                          s.get("aggregateRemaining") - payable)
-                        .set("claims", s.get("claims").set(claimId,
-                          c2.set("status", "settled").set("agreed", agreed)
-                            .set("paid", payable)))
-                        .set("nonce", s.get("nonce") + 1)) |
-                      ret2!((true, payable))
+                    (true, linePaid) => {
+                      match linePayable - linePaid {
+                        shortfall => {
+                          stateCell!(s.set("aggregatePaid",
+                              s.get("aggregatePaid") + payable)
+                            .set("aggregateRemaining",
+                              s.get("aggregateRemaining") - payable)
+                            .set("claims", s.get("claims").set(claimId,
+                              c2.set("status", "settled").set("agreed", agreed)
+                                .set("paid", payable - shortfall)
+                                .set("shortfall", shortfall)))
+                            .set("nonce", s.get("nonce") + 1)) |
+                          ret2!((true, payable - shortfall))
+                        }
+                      }
                     }
                     _ => { 1/0 }
                   }

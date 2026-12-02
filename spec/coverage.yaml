@@ -32,3 +32,19 @@ classes:
     claims:
       ransomware: design
       dataBreach: design
+patterns:
+  - name: escrow
+    tier: 0
+    status: passing
+  - name: underwritten
+    tier: 1
+    status: passing
+  - name: syndicated
+    tier: 2
+    status: passing
+  - name: market-made
+    tier: 3
+    status: design
+  - name: lloyds-chain
+    tier: 4
+    status: design
