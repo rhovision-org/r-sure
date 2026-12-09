@@ -51,6 +51,7 @@
 - [r-gen integration](reference/rgen-integration.md)
 - [r-share reuse](reference/share-reuse.md)
 - [Verification](reference/verification.md)
+- [App hardening and adversarial testing](reference/app-hardening.md)
 - [Local reducer](reference/local-reducer.md)
 - [Glossary](reference/glossary.md)
 

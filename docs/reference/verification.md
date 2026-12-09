@@ -106,3 +106,7 @@ The suite inventory is in `harness/run_suites.py`. A suite that has not been run
 "Implemented" means the source plus the static/parser gates and, where stated, a passing
 devnet campaign. "Tested" requires a named suite with a passing result. The Lean model is
 `proved-model`: it is proved about a shallow state model, not refined to the Rholang terms.
+
+The app-level counterparts (signed-write recovery, finality, release pinning and test
+lifecycle) are in [App hardening and adversarial testing](app-hardening.md). They are
+test-design rules, not additional gates.
