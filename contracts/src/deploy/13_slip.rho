@@ -18,8 +18,10 @@ new
   slipRefundPayments, slipRefundFacet, slipRefundMove,
   slipFundIssuer, slipFundAmount,
   slipBindTerms, slipBindLines, slipBindCreate, slipBindDistribute,
-  slipOpenBroker, slipOpenTerms, slipOpenPayments, slipOpenPurse, slipOpenHeight
+  slipOpenBroker, slipOpenTerms, slipOpenPayments, slipOpenPurse, slipOpenHeight,
+  nativeNatAmount, nativeNatPayment, nativeNatBalance, nativeNatDeposit
 in {
+  // @@INLINE:lib/NativeNatAmount.rho@@
   // @@INLINE:lib/Auth.rho@@
 
   contract slipResolve(@key, ret) = {
@@ -528,9 +530,9 @@ in {
     }
   } |
 
-  contract slipFundAmount(@issuer, @payment, ret) = {
+  contract slipFundAmount(@issuer, @payment, @brand, ret) = {
     new aCh in {
-      @issuer!("getAmountOf", payment, *aCh) |
+      nativeNatPayment!(issuer, payment, brand, *aCh) |
       for (@a <- aCh) {
         match a {
           (true, amount) => { ret!((true, amount)) }
@@ -540,14 +542,14 @@ in {
     }
   } |
 
-  contract slipFundDeposit(@s, @payment, @purse, ret) = {
+  contract slipFundDeposit(@s, @payment, @purse, @brand, ret) = {
     new iCh2 in {
       slipFundIssuer!(s.get("assetId"), *iCh2) |
       for (@i <- iCh2) {
         match i {
           (true, issuer) => {
             new aCh2 in {
-              slipFundAmount!(issuer, payment, *aCh2) |
+              slipFundAmount!(issuer, payment, brand, *aCh2) |
               for (@a <- aCh2) {
                 match a {
                   (true, amount) => {
@@ -555,7 +557,7 @@ in {
                       ret!((false, "amount"))
                     } else {
                       new dCh in {
-                        @purse!("deposit", payment, *dCh) |
+                        nativeNatDeposit!(purse, payment, brand, *dCh) |
                         for (@d <- dCh) {
                           match d {
                             (true, _) => { ret!((true, amount)) }
@@ -942,7 +944,7 @@ in {
                 slipState!(s) | ret2!((false, "not insured"))
               } else {
                 new fCh in {
-                  slipFundDeposit!(s, payment, purseV, *fCh) |
+                  slipFundDeposit!(s, payment, purseV, brandV, *fCh) |
                   for (@r <- fCh) {
                     match r {
                       (true, amount) => {

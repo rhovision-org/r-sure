@@ -22,8 +22,10 @@ new
   lineSettleBalance, lineSettlePayments, lineSettleMove,
   syndicateWithdrawCheck, syndicateWithdrawPayments, syndicateWithdrawMove,
   syndicateOpenLineFactory, syndicateOpenLineGrant, syndicateOpenLineCreate,
-  syndicateOpenLineBind
+  syndicateOpenLineBind,
+  nativeNatAmount, nativeNatPayment, nativeNatBalance, nativeNatDeposit
 in {
+  // @@INLINE:lib/NativeNatAmount.rho@@
   // @@INLINE:lib/Resolve.rho@@
   // @@INLINE:lib/Auth.rho@@
 
@@ -383,12 +385,12 @@ in {
           ret2!((false, "not holder"))
         } else {
           new aCh in {
-            @issuer!("getAmountOf", payment, *aCh) |
+            nativeNatPayment!(issuer, payment, brand, *aCh) |
             for (@r <- aCh) {
               match r {
                 (true, amount) => {
                   new dCh in {
-                    @purse!("deposit", payment, *dCh) |
+                    nativeNatDeposit!(purse, payment, brand, *dCh) |
                     for (@d <- dCh) {
                       match d {
                         (true, _) => {
@@ -510,7 +512,7 @@ in {
   contract lineSettleBalance(@s, @l, stateCell, @lineId, @claimId, @amount,
                              @targetOwner, @purse, @brand, ret2) = {
     new balCh in {
-      @purse!("getCurrentAmount", *balCh) |
+      nativeNatBalance!(purse, brand, *balCh) |
       for (@bal <- balCh) {
         match bal {
           (true, current) => {
@@ -878,14 +880,14 @@ in {
                     contract Syndicate(@"contribute", dId2, @payment, ret2) = {
                       new a2Ch, iCh in {
                         authOwner!(*dId2, *a2Ch) |
-                        @issuerV!("getAmountOf", payment, *iCh) |
+                        nativeNatPayment!(issuerV, payment, brandV, *iCh) |
                         for (@(true, who) <- a2Ch; @amt <- iCh) {
                           match amt {
                             (true, amount) => {
                               if (amount < 1) { ret2!((false, "amount")) }
                               else {
                                 new dCh in {
-                                  @purseV!("deposit", payment, *dCh) |
+                                  nativeNatDeposit!(purseV, payment, brandV, *dCh) |
                                   for (@d <- dCh) {
                                     match d {
                                       (true, _) => {

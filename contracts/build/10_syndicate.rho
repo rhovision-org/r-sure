@@ -22,8 +22,51 @@ new
   lineSettleBalance, lineSettlePayments, lineSettleMove,
   syndicateWithdrawCheck, syndicateWithdrawPayments, syndicateWithdrawMove,
   syndicateOpenLineFactory, syndicateOpenLineGrant, syndicateOpenLineCreate,
-  syndicateOpenLineBind
+  syndicateOpenLineBind,
+  nativeNatAmount, nativeNatPayment, nativeNatBalance, nativeNatDeposit
 in {
+// Current native ERTP replies contain (brand, value), not a scalar.
+// Decode only the expected Nat brand, never a foreign or non-Nat amount.
+contract nativeNatAmount(@expectedBrand, @reply, ret) = {
+  match reply {
+    (true, (brand, value)) => {
+      if (brand == expectedBrand) {
+        match value {
+          Int => {
+            if (value >= 0) { ret!((true, value)) }
+            else { ret!((false, "invalid Nat amount")) }
+          }
+          _ => { ret!((false, "invalid Nat amount")) }
+        }
+      } else { ret!((false, "foreign Nat brand")) }
+    }
+    (false, _) => { ret!(reply) }
+    _ => { ret!((false, "invalid native amount reply")) }
+  }
+} |
+
+contract nativeNatPayment(@issuer, @payment, @brand, ret) = {
+  new ch in {
+    @issuer!("getAmountOf", payment, *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
+
+contract nativeNatBalance(@purse, @brand, ret) = {
+  new ch in {
+    @purse!("getCurrentAmount", *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
+
+// Deposit reports the new purse balance. Credit the pre-read payment quantity,
+// never the returned balance; a malformed successful native reply is refused.
+contract nativeNatDeposit(@purse, @payment, @brand, ret) = {
+  new ch in {
+    @purse!("deposit", payment, *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
 contract resolveComponent(@key, ret) = {
   new rCh, Root, kCh in {
     rl!(`__ROOT_URI__`, *rCh) |
@@ -426,12 +469,12 @@ contract authIsOwner(dId, @ownerId, ret) = {
           ret2!((false, "not holder"))
         } else {
           new aCh in {
-            @issuer!("getAmountOf", payment, *aCh) |
+            nativeNatPayment!(issuer, payment, brand, *aCh) |
             for (@r <- aCh) {
               match r {
                 (true, amount) => {
                   new dCh in {
-                    @purse!("deposit", payment, *dCh) |
+                    nativeNatDeposit!(purse, payment, brand, *dCh) |
                     for (@d <- dCh) {
                       match d {
                         (true, _) => {
@@ -553,7 +596,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
   contract lineSettleBalance(@s, @l, stateCell, @lineId, @claimId, @amount,
                              @targetOwner, @purse, @brand, ret2) = {
     new balCh in {
-      @purse!("getCurrentAmount", *balCh) |
+      nativeNatBalance!(purse, brand, *balCh) |
       for (@bal <- balCh) {
         match bal {
           (true, current) => {
@@ -921,14 +964,14 @@ contract authIsOwner(dId, @ownerId, ret) = {
                     contract Syndicate(@"contribute", dId2, @payment, ret2) = {
                       new a2Ch, iCh in {
                         authOwner!(*dId2, *a2Ch) |
-                        @issuerV!("getAmountOf", payment, *iCh) |
+                        nativeNatPayment!(issuerV, payment, brandV, *iCh) |
                         for (@(true, who) <- a2Ch; @amt <- iCh) {
                           match amt {
                             (true, amount) => {
                               if (amount < 1) { ret2!((false, "amount")) }
                               else {
                                 new dCh in {
-                                  @purseV!("deposit", payment, *dCh) |
+                                  nativeNatDeposit!(purseV, payment, brandV, *dCh) |
                                   for (@d <- dCh) {
                                     match d {
                                       (true, _) => {

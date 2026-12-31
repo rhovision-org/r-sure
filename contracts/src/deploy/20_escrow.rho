@@ -20,8 +20,10 @@ new
   escrowAgreeCheck, escrowExpireCheck,
   escrowMakePurse, escrowDeposit, escrowMoveOut, escrowMove, escrowMaybeMove,
   escrowFundApply, escrowSettlePay,
-  escrowMake
+  escrowMake,
+  nativeNatAmount, nativeNatPayment, nativeNatBalance, nativeNatDeposit
 in {
+  // @@INLINE:lib/NativeNatAmount.rho@@
   // @@INLINE:lib/Resolve.rho@@
   // @@INLINE:lib/Auth.rho@@
 
@@ -239,9 +241,9 @@ in {
     }
   } |
 
-  contract escrowFundApply(@s, @purse, @payment, @amount, stateCell, ret) = {
+  contract escrowFundApply(@s, @purse, @brand, @payment, @amount, stateCell, ret) = {
     new dCh, stCh in {
-      @purse!("deposit", payment, *dCh) |
+      nativeNatDeposit!(purse, payment, brand, *dCh) |
       escrowFundedStatus!(s.get("funded") + amount, s.get("target"), *stCh) |
       for (@d <- dCh; @newStatus <- stCh) {
         match d {
@@ -542,7 +544,7 @@ in {
       } |
 
       contract Escrow(@"balance", ret2) = {
-        @purseV!("getCurrentAmount", *ret2)
+        nativeNatBalance!(purseV, brandV, *ret2)
       } |
 
       contract Escrow(@"fund", dId2, @payment, ret2) = {
@@ -553,7 +555,7 @@ in {
             else {
               new aCh, amtCh in {
                 authOwner!(*dId2, *aCh) |
-                @issuerV!("getAmountOf", payment, *amtCh) |
+                nativeNatPayment!(issuerV, payment, brandV, *amtCh) |
                 for (@(true, who) <- aCh; @amt <- amtCh) {
                   match amt {
                     (true, amount) => {
@@ -572,7 +574,7 @@ in {
                                         escrowState!(s) | ret2!(chk)
                                       }
                                       (true, Nil) => {
-                                        escrowFundApply!(s, purseV, payment, amount,
+                                        escrowFundApply!(s, purseV, brandV, payment, amount,
                                                           *escrowState, *ret2)
                                       }
                                     }
@@ -601,7 +603,7 @@ in {
             else {
               new aCh, amtCh in {
                 authOwner!(*dId2, *aCh) |
-                @issuerV!("getAmountOf", payment, *amtCh) |
+                nativeNatPayment!(issuerV, payment, brandV, *amtCh) |
                 for (@(true, who) <- aCh; @amt <- amtCh) {
                   match amt {
                     (true, amount) => {

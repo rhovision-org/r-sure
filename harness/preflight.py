@@ -23,6 +23,7 @@ EXIT_NOT_RUN = 2
 def devnet_ready() -> tuple[bool, str]:
     """Return (ready, reason) for the configured node."""
     try:
+        node.current_identity()  # explicit current fixture must match reviewed genesis
         status = node.http_json("GET", f"{node.NODE}/api/v1/status", timeout=10.0)
     except Exception as error:
         return False, f"unreachable at {node.NODE}: {error}"
