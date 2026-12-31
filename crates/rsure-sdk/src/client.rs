@@ -16,8 +16,7 @@ use crate::wire::{self, Read, Write};
 
 const TESTNET_NODE: &str = "https://testnet.rhobot.net";
 const TESTNET_NETWORK: &str = "testnet-b8ff68fc33437e42";
-const TESTNET_GENESIS: &str =
-    "b8ff68fc33437e42528a340d8e69b13ccc4fc6be25b6bb8848362d7e77e38919";
+const TESTNET_GENESIS: &str = "b8ff68fc33437e42528a340d8e69b13ccc4fc6be25b6bb8848362d7e77e38919";
 
 fn reviewed_identity(base: &str, manifest: &Manifest) -> Result<Option<ChainIdentity>> {
     let Some(identity) = manifest.chain_identity() else {
@@ -379,7 +378,6 @@ fn node_client(node: &str, shard: &str) -> Result<NodeClient> {
     };
     Ok(NodeClient::new_with_options(node, options)?)
 }
-
 
 #[cfg(test)]
 mod identity_tests {

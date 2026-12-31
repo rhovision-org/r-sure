@@ -318,7 +318,8 @@ impl Rsure {
 impl Rsure {
     fn rebuild(&mut self, key: KeyPair) -> Result<(), JsValue> {
         let mut client = Client::new(&self.node, self.manifest.clone(), key).map_err(js)?;
-        client.set_network(&self.shard, self.phlo_limit, self.phlo_price)
+        client
+            .set_network(&self.shard, self.phlo_limit, self.phlo_price)
             .map_err(js)?;
         self.client = client;
         Ok(())
@@ -389,13 +390,11 @@ fn sdk_error_envelope(error: SdkError) -> String {
         SdkError::Chain(rcash_chain::ChainError::MergeRejected {
             deploy_id,
             block_hash,
-        }) => {
-            error_envelope(
-                "merge-rejected",
-                &format!("deploy rejected in block {block_hash}"),
-                Some(&deploy_id),
-            )
-        }
+        }) => error_envelope(
+            "merge-rejected",
+            &format!("deploy rejected in block {block_hash}"),
+            Some(&deploy_id),
+        ),
         other => error_envelope("sdk", &other.to_string(), None),
     }
 }
