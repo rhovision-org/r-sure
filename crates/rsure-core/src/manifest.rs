@@ -28,7 +28,10 @@ impl ManifestChainIdentity {
         if identity.network_id.is_empty()
             || !identity.shard_id.starts_with('/')
             || identity.genesis_hash.len() != 64
-            || !identity.genesis_hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || !identity
+                .genesis_hash
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit())
         {
             return Err(CoreError::Manifest("invalid chainIdentity".into()));
         }
@@ -175,13 +178,19 @@ mod tests {
 
     #[test]
     fn manifest_identity_is_optional_for_reads_but_validated_when_present() {
-        assert!(Manifest::from_json(DOCUMENT).unwrap().chain_identity().is_none());
+        assert!(Manifest::from_json(DOCUMENT)
+            .unwrap()
+            .chain_identity()
+            .is_none());
         let mut value: Value = serde_json::from_str(DOCUMENT).unwrap();
         value["chainIdentity"] = serde_json::json!({
             "networkId": "fixture-network", "shardId": "/root", "genesisHash": "ab".repeat(32)
         });
         let manifest = Manifest::from_json(&value.to_string()).unwrap();
-        assert_eq!(manifest.chain_identity().unwrap().genesis_hash, "ab".repeat(32));
+        assert_eq!(
+            manifest.chain_identity().unwrap().genesis_hash,
+            "ab".repeat(32)
+        );
         value["chainIdentity"]["genesisHash"] = serde_json::json!("not a genesis");
         assert!(Manifest::from_json(&value.to_string()).is_err());
     }

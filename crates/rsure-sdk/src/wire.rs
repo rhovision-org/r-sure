@@ -1,8 +1,8 @@
 //! Explore/deploy glue and Rholang call templates.
 
 use rcash_chain::node::DeployStatus;
-use rcash_chain::ChainIdentity;
 use rcash_chain::rho_expr::{Reply, RhoValue};
+use rcash_chain::{ChainError, ChainIdentity};
 use rcash_sdk::{Client as RcashClient, DeployOutcome};
 use rsure_core::render::quote_str;
 use rsure_core::PROJECT_TERM_BUDGET;
@@ -138,10 +138,24 @@ pub async fn explore_value(client: &RcashClient, term: &str) -> Result<(RhoValue
 /// Sign, submit and wait for a deploy.
 pub async fn deploy_receipt(client: &RcashClient, term: &str) -> Result<DeployReceipt> {
     check_size(term)?;
-    let identity = client.signing_policy().identity().ok_or_else(|| {
-        SdkError::Manifest("deploy receipt requires pinned D-1 identity".into())
-    })?;
-    let outcome = client.deploy_term(term).await?;
+    let identity = client
+        .signing_policy()
+        .identity()
+        .ok_or_else(|| SdkError::Manifest("deploy receipt requires pinned D-1 identity".into()))?;
+    let outcome = client
+        .deploy_term(term)
+        .await
+        .map_err(|error| match error {
+            ChainError::StillUnknown { deploy_id, last } => SdkError::Unknown { deploy_id, last },
+            ChainError::DeployNotIncluded {
+                deploy_id,
+                block_hash,
+            } => SdkError::Unknown {
+                deploy_id,
+                last: format!("deploy not present in claimed block {block_hash}"),
+            },
+            other => other.into(),
+        })?;
     receipt_from_outcome(outcome, identity, term.len())
 }
 
@@ -152,28 +166,49 @@ fn receipt_from_outcome(
 ) -> Result<DeployReceipt> {
     let status_text = outcome.status.status_text();
     let Some(inclusion) = outcome.inclusion.as_ref() else {
-        return Err(SdkError::Unknown { deploy_id: outcome.deploy_id, last: status_text });
+        return Err(SdkError::Unknown {
+            deploy_id: outcome.deploy_id,
+            last: status_text,
+        });
     };
-    if !outcome.finalized || inclusion.shard_id != identity.shard_id
+    if !outcome.finalized
+        || inclusion.shard_id != identity.shard_id
         || inclusion.genesis_hash != Some(identity.genesis_hash)
+        || inclusion.block_number < 1
+        || inclusion.block_hash.len() != 64
+        || !inclusion
+            .block_hash
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
     {
-        return Err(SdkError::Unknown { deploy_id: outcome.deploy_id, last: status_text });
+        return Err(SdkError::Unknown {
+            deploy_id: outcome.deploy_id,
+            last: status_text,
+        });
     }
     let block_hash = Some(inclusion.block_hash.clone());
     let block_number = inclusion.block_number;
     if !outcome.is_success() {
         return match &outcome.status {
             DeployStatus::ProcessedWithError { deploy_error, .. } => Err(SdkError::DeployFailed {
-                error: deploy_error.clone(), block_hash,
-            }),
-            _ if inclusion.errored => Err(SdkError::DeployFailed {
-                error: inclusion.system_deploy_error.clone().unwrap_or_else(|| "verified deploy error".into()),
+                error: deploy_error.clone(),
                 block_hash,
             }),
-            _ => Err(SdkError::Unknown { deploy_id: outcome.deploy_id, last: status_text }),
+            _ if inclusion.errored => Err(SdkError::DeployFailed {
+                error: inclusion
+                    .system_deploy_error
+                    .clone()
+                    .unwrap_or_else(|| "verified deploy error".into()),
+                block_hash,
+            }),
+            _ => Err(SdkError::Unknown {
+                deploy_id: outcome.deploy_id,
+                last: status_text,
+            }),
         };
     }
-    let reply = outcome.result()
+    let reply = outcome
+        .result()
         .and_then(|result| result.first())
         .map(RhoValue::decode)
         .transpose()?;
@@ -264,7 +299,10 @@ mod tests {
             Err(SdkError::DeployFailed { .. })
         ));
         let verified = receipt_from_outcome(
-            DeployOutcome { inclusion: Some(inclusion), ..outcome },
+            DeployOutcome {
+                inclusion: Some(inclusion),
+                ..outcome
+            },
             &identity,
             3,
         )?;

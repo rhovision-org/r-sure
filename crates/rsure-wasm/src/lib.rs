@@ -72,7 +72,8 @@ impl Rsure {
     pub fn lock(&mut self) -> Result<(), JsValue> {
         self.client = Client::reader(&self.node, self.manifest.clone()).map_err(js)?;
         self.client
-            .set_network(&self.shard, self.phlo_limit, self.phlo_price).map_err(js)?;
+            .set_network(&self.shard, self.phlo_limit, self.phlo_price)
+            .map_err(js)?;
         Ok(())
     }
 
@@ -94,8 +95,15 @@ impl Rsure {
         rsure_keystore::encrypt(key.secret_bytes(), &eth, password).map_err(js)
     }
 
-    pub fn set_network(&mut self, shard: &str, phlo_limit: i64, phlo_price: i64) -> Result<(), JsValue> {
-        self.client.set_network(shard, phlo_limit, phlo_price).map_err(js)?;
+    pub fn set_network(
+        &mut self,
+        shard: &str,
+        phlo_limit: i64,
+        phlo_price: i64,
+    ) -> Result<(), JsValue> {
+        self.client
+            .set_network(shard, phlo_limit, phlo_price)
+            .map_err(js)?;
         self.shard = shard.to_string();
         self.phlo_limit = phlo_limit;
         self.phlo_price = phlo_price;
@@ -103,7 +111,11 @@ impl Rsure {
     }
 
     pub async fn verify_installation(&self) -> Result<(), JsValue> {
-        self.client.verify_installation().await.map(|_| ()).map_err(js)
+        self.client
+            .verify_installation()
+            .await
+            .map(|_| ())
+            .map_err(js)
     }
 
     pub async fn height(&self) -> Result<String, JsValue> {
@@ -306,7 +318,8 @@ impl Rsure {
 impl Rsure {
     fn rebuild(&mut self, key: KeyPair) -> Result<(), JsValue> {
         let mut client = Client::new(&self.node, self.manifest.clone(), key).map_err(js)?;
-        client.set_network(&self.shard, self.phlo_limit, self.phlo_price).map_err(js)?;
+        client.set_network(&self.shard, self.phlo_limit, self.phlo_price)
+            .map_err(js)?;
         self.client = client;
         Ok(())
     }
@@ -372,6 +385,16 @@ fn sdk_error_envelope(error: SdkError) -> String {
         .to_string(),
         SdkError::Unknown { deploy_id, last } => {
             error_envelope("unconfirmed", &last, Some(&deploy_id))
+        }
+        SdkError::Chain(rcash_chain::ChainError::MergeRejected {
+            deploy_id,
+            block_hash,
+        }) => {
+            error_envelope(
+                "merge-rejected",
+                &format!("deploy rejected in block {block_hash}"),
+                Some(&deploy_id),
+            )
         }
         other => error_envelope("sdk", &other.to_string(), None),
     }

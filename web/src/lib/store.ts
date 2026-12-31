@@ -207,6 +207,7 @@ export const useWallet = create<WalletState>((set, get) => ({
         throw new Error(resolved.message ?? "component resolution failed");
       }
       const components = resolved.components;
+      if (get().client !== client || get().manifest !== document) return;
       set({
         readiness: {
           state: "ready",
@@ -217,6 +218,7 @@ export const useWallet = create<WalletState>((set, get) => ({
         },
       });
     } catch (error) {
+      if (get().client !== client) return;
       set({
         readiness: { state: "error", error: text(error) },
       });

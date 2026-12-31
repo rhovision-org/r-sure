@@ -72,9 +72,10 @@ impl Client {
 
     pub fn with_node(node: NodeClient, manifest: Manifest, key: Option<KeyPair>) -> Result<Self> {
         let identity = reviewed_identity(node.base_url(), &manifest)?;
-        let shard = identity
-            .as_ref()
-            .map_or_else(|| Self::DEFAULT_SHARD.to_string(), |identity| identity.shard_id.clone());
+        let shard = identity.as_ref().map_or_else(
+            || Self::DEFAULT_SHARD.to_string(),
+            |identity| identity.shard_id.clone(),
+        );
         let mut inner = RcashClient::with_node(node, key)
             .with_shard(shard.clone())
             .with_phlo(Self::DEFAULT_PHLO_LIMIT, Self::DEFAULT_PHLO_PRICE);
@@ -98,8 +99,14 @@ impl Client {
     }
 
     pub fn set_network(&mut self, shard: &str, phlo_limit: i64, phlo_price: i64) -> Result<()> {
-        if self.identity.as_ref().is_some_and(|identity| identity.shard_id != shard) {
-            return Err(SdkError::Manifest("shard does not match reviewed manifest".into()));
+        if self
+            .identity
+            .as_ref()
+            .is_some_and(|identity| identity.shard_id != shard)
+        {
+            return Err(SdkError::Manifest(
+                "shard does not match reviewed manifest".into(),
+            ));
         }
         self.inner
             .set_network(shard.to_string(), phlo_limit, phlo_price);
@@ -114,7 +121,9 @@ impl Client {
         let identity = self.identity.as_ref().ok_or_else(|| {
             SdkError::Manifest("writes require reviewed manifest chainIdentity".into())
         })?;
-        if self.inner.signing_policy().identity() != Some(identity) || self.shard != identity.shard_id {
+        if self.inner.signing_policy().identity() != Some(identity)
+            || self.shard != identity.shard_id
+        {
             return Err(SdkError::Manifest("signing identity changed".into()));
         }
         Ok(identity)
@@ -128,10 +137,14 @@ impl Client {
         if status["networkId"].as_str() != identity.network_id.as_deref()
             || status["shardId"].as_str() != Some(identity.shard_id.as_str())
         {
-            return Err(SdkError::Manifest("node status does not match reviewed chain".into()));
+            return Err(SdkError::Manifest(
+                "node status does not match reviewed chain".into(),
+            ));
         }
         let topology = self.node().shards_on(self.node().base_url(), None).await?;
-        let rows: Vec<_> = topology.shards.iter()
+        let rows: Vec<_> = topology
+            .shards
+            .iter()
             .filter(|row| row.shard_id == identity.shard_id)
             .collect();
         if topology.primary_shard != identity.shard_id
@@ -139,7 +152,9 @@ impl Client {
             || !rows[0].primary
             || rows[0].genesis_hash != Some(identity.genesis_hash)
         {
-            return Err(SdkError::Manifest("primary genesis does not match reviewed chain".into()));
+            return Err(SdkError::Manifest(
+                "primary genesis does not match reviewed chain".into(),
+            ));
         }
         let genesis = identity.genesis_hash.to_hex();
         let zero = self.node().block(&genesis).await?;
@@ -148,7 +163,9 @@ impl Client {
             || block["blockHash"].as_str() != Some(genesis.as_str())
             || block["shardId"].as_str() != Some(identity.shard_id.as_str())
         {
-            return Err(SdkError::Manifest("height-zero block does not match reviewed genesis".into()));
+            return Err(SdkError::Manifest(
+                "height-zero block does not match reviewed genesis".into(),
+            ));
         }
         Ok(())
     }
@@ -158,7 +175,9 @@ impl Client {
         let components = self.resolve_all().await?;
         for (key, resolved) in &components {
             if resolved.uri != self.manifest.component_uri(*key) {
-                return Err(SdkError::Manifest("resolved components differ from reviewed installation".into()));
+                return Err(SdkError::Manifest(
+                    "resolved components differ from reviewed installation".into(),
+                ));
             }
         }
         Ok(components)
@@ -320,9 +339,9 @@ impl Client {
             return Err(SdkError::NoKey);
         }
         let components = self.verify_installation().await?;
-        let component = components.get(&key).ok_or_else(|| {
-            SdkError::Manifest("reviewed component not found".into())
-        })?;
+        let component = components
+            .get(&key)
+            .ok_or_else(|| SdkError::Manifest("reviewed component not found".into()))?;
         self.write_checked(&component.uri, arm, args).await
     }
 
