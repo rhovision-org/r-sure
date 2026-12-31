@@ -2,8 +2,11 @@
 """r-gen boundary: the adapter is either healthy or explicitly disabled."""
 
 import sys
+import os
 
 import actors
+import admin
+import deploy as node
 import assertions as A
 import preflight
 
@@ -14,8 +17,29 @@ def main() -> int:
         return 2
     try:
         rgen = actors.resolve("component:rgen")
-        health = actors.invoke(rgen, "health")
         config = actors.invoke(rgen, "config")
+        if node.current_identity() is not None:
+            # The full current qualification must use the actual same-genesis r-gen
+            # root. The historical disabled branch remains a separate legacy fixture.
+            expected_root = os.environ["RSURE_CURRENT_RGEN_ROOT"]
+            if (not isinstance(config, tuple) or config[0] is not True
+                    or config[1].get("rgenRootUri") != expected_root):
+                raise AssertionError("current r-gen adapter resolved the wrong reviewed root")
+            A.expect("current r-gen root matches qualified fixture", config[1]["rgenRootUri"], expected_root)
+            if config[1].get("enabled") is not True:
+                nonce = config[1]["nonce"] + 1
+                signatures = admin.admin_sigs(actors.keys(), "rgen", nonce, "setEnabled", args="[true]")
+                enabled = actors.invoke(rgen, "admin", f'{nonce}, "setEnabled", [true], {signatures}')
+                A.expect_ok("enable actual current r-gen with threshold authorization", enabled)
+                config = actors.invoke(rgen, "config")
+            A.expect("current adapter enabled", config[1].get("enabled"), True)
+        health = actors.invoke(rgen, "health")
+        if node.current.enabled():
+            A.expect_ok("actual current r-gen factories must resolve", health)
+            if (not isinstance(health, tuple) or health[0] is not True
+                    or not all(health[1].get(key, "").startswith("rho:id:")
+                               for key in ("oracle", "credential", "claim", "provenance"))):
+                raise AssertionError("current r-gen health cannot pass as disabled or unresolved")
         A.cover('RgenAdapter@"health"', "success")
         A.cover('RgenAdapter@"config"', "success")
         A.expect_ok("adapter config", config)

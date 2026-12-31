@@ -1,0 +1,143 @@
+name: current-insurance-qualification
+on:
+  push:
+    branches: [aria/rsure-current-insurance-qualification-20261231]
+    paths:
+      - '.github/workflows/current-insurance-qualification.yml'
+      - 'contracts/**'
+      - 'harness/**'
+      - 'crates/rsure-sdk/**'
+      - 'tools/current_*'
+      - 'tools/tests/test_current_fixture_driver.py'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  isolated-insurance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RAIL_SOURCE: 9bcc2121d438bb205e3d44a0fc3e45a2bac22cf1
+      RGEN_SOURCE: 953851b174e1d117d29cb91245547dfd1e73de28
+      NODE_SOURCE: 54bcb4c041f63dd7fbd5042de56acbf610bf3f8d
+      NODE_RUN: 52948810041
+      NODE_ARTIFACT: 18322534076
+      NODE_ZIP: e1331be6bdf55d445f8edcd244b11ba973da40b071751b05a334c65a648c19e4
+      NODE_BINARY: 7c11b0bc8115936120c70489d4bfc0d4f319d0c776ed5e4616335a42016e848c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rhovision-org/r-cash
+          ref: ${{ env.RAIL_SOURCE }}
+          path: qualification/rail
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rhovision-org/r-gen
+          ref: ${{ env.RGEN_SOURCE }}
+          path: qualification/rgen
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+          components: rustfmt, clippy
+      - name: Prepare exact source and fixture tooling
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C qualification/rail rev-parse HEAD)" = "$RAIL_SOURCE"
+          test "$(git -C qualification/rgen rev-parse HEAD)" = "$RGEN_SOURCE"
+          python3 -m unittest discover -s tools/tests -p test_current_fixture_driver.py -v
+          cargo +1.95.0 fmt --all --check
+          cargo +1.95.0 clippy --locked -p rsure-sdk --all-targets -- -D warnings
+          make venv build
+          git diff --exit-code -- contracts/build
+          cargo +1.95.0 build --locked -p rsure-sdk --example isolated_deploy_receipt
+          (
+            cd qualification/rail
+            make venv
+            cargo +1.95.0 build --locked -p rcash-cli
+            python tools/build_contracts.py
+            git diff --exit-code -- contracts/build
+          )
+          (
+            cd qualification/rgen
+            make venv-ci build PY=.venv/bin/python
+            git diff --exit-code -- contracts/build
+          )
+      - name: Verify exact archived Rholo provenance and bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/rhovision-org/rholo/actions/artifacts/$NODE_ARTIFACT" > "$RUNNER_TEMP/node-metadata.json"
+          jq -e --arg sha "$NODE_SOURCE" --arg digest "sha256:$NODE_ZIP" --argjson id "$NODE_ARTIFACT" --argjson run "$NODE_RUN" '
+            .id == $id and .expired == false and .workflow_run.id == $run and
+            .workflow_run.head_sha == $sha and .digest == $digest
+          ' "$RUNNER_TEMP/node-metadata.json"
+          gh api "repos/rhovision-org/rholo/actions/artifacts/$NODE_ARTIFACT/zip" > "$RUNNER_TEMP/node.zip"
+          echo "$NODE_ZIP  $RUNNER_TEMP/node.zip" | sha256sum -c -
+          python - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root / "node.zip") as archive:
+              assert set(archive.namelist()) == {"rnode", "rnode.sha256"}
+              archive.extractall(root / "verified-rnode")
+          PY
+          cd "$RUNNER_TEMP/verified-rnode"
+          echo "$NODE_BINARY  rnode" | sha256sum -c -
+          grep -Fx "$NODE_BINARY  rnode" rnode.sha256
+          chmod +x rnode
+      - name: Run all native and interop suites on one disposable same-genesis chain
+        run: |
+          set -euo pipefail
+          sudo unshare --net -- bash -ceu '
+            ip link set lo up
+            exec runuser -u "$1" -- env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$2" \
+              bash "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}"
+          ' bash "$(id -un)" "$HOME" "$PWD/tools/current_insurance_fixture.sh" "$PWD" \
+            "$PWD/qualification/rail" "$PWD/qualification/rgen" "$RUNNER_TEMP/verified-rnode/rnode" \
+            "$PWD/target/debug/examples/isolated_deploy_receipt" "$RAIL_SOURCE" "$RGEN_SOURCE" "$GITHUB_SHA"
+      - name: Redact disposable synthetic secrets from retained node log
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          log = Path(".devnet/node.log")
+          if log.is_file():
+              data = log.read_bytes()
+              for name in ("qualification/rail/.devnet/keys.json", "qualification/rgen/.devnet/keys.json", ".devnet/keys.json"):
+                  path = Path(name)
+                  if path.is_file():
+                      for key in json.loads(path.read_text()).values():
+                          secret = key.get("secret", "")
+                          if isinstance(secret, str) and len(secret) == 64:
+                              data = data.replace(secret.encode(), b"[redacted-synthetic-key]")
+              log.write_bytes(data)
+          PY
+      - name: Retain only manifests results and non-secret receipt witnesses
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: current-insurance-witness
+          path: |
+            deployments/devnet.json
+            deployments/suite-results.json
+            .devnet/current-receipts.jsonl
+            .devnet/verified-installation.json
+            .devnet/node.log
+            qualification/rail/deployments/devnet-v4.json
+            qualification/rgen/deployments/devnet.json
+          if-no-files-found: ignore
+          include-hidden-files: true

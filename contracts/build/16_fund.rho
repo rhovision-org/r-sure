@@ -11,8 +11,51 @@ new
   rootCh, c, ack,
   adminGuard, fundResolve, fundPurse, fundAdmin, fundMake, porch, isPaused,
   fundContributeIssuer, fundContributeAmount, fundContributionNew,
-  fundCoverFacet, fundCoverMove
+  fundCoverFacet, fundCoverMove,
+  nativeNatAmount, nativeNatPayment, nativeNatBalance, nativeNatDeposit
 in {
+// Current native ERTP replies contain (brand, value), not a scalar.
+// Decode only the expected Nat brand, never a foreign or non-Nat amount.
+contract nativeNatAmount(@expectedBrand, @reply, ret) = {
+  match reply {
+    (true, (brand, value)) => {
+      if (brand == expectedBrand) {
+        match value {
+          Int => {
+            if (value >= 0) { ret!((true, value)) }
+            else { ret!((false, "invalid Nat amount")) }
+          }
+          _ => { ret!((false, "invalid Nat amount")) }
+        }
+      } else { ret!((false, "foreign Nat brand")) }
+    }
+    (false, _) => { ret!(reply) }
+    _ => { ret!((false, "invalid native amount reply")) }
+  }
+} |
+
+contract nativeNatPayment(@issuer, @payment, @brand, ret) = {
+  new ch in {
+    @issuer!("getAmountOf", payment, *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
+
+contract nativeNatBalance(@purse, @brand, ret) = {
+  new ch in {
+    @purse!("getCurrentAmount", *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
+
+// Deposit reports the new purse balance. Credit the pre-read payment quantity,
+// never the returned balance; a malformed successful native reply is refused.
+contract nativeNatDeposit(@purse, @payment, @brand, ret) = {
+  new ch in {
+    @purse!("deposit", payment, *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
 contract adminGuard(@domain, @nonce, @action, @args, @sigs,
                     @admins, @threshold, ret) = {
   new rCh, Root, gCh, gc in {
@@ -159,14 +202,14 @@ contract adminGuard(@domain, @nonce, @action, @args, @sigs,
     }
   } |
 
-  contract fundContributeAmount(@issuer, @payment, @purse, ret) = {
+  contract fundContributeAmount(@issuer, @payment, @purse, @brand, ret) = {
     new aCh in {
-      @issuer!("getAmountOf", payment, *aCh) |
+      nativeNatPayment!(issuer, payment, brand, *aCh) |
       for (@a <- aCh) {
         match a {
           (true, amount) => {
             new dCh in {
-              @purse!("deposit", payment, *dCh) |
+              nativeNatDeposit!(purse, payment, brand, *dCh) |
               for (@d <- dCh) {
                 match d {
                   (true, _) => { ret!((true, amount)) }
@@ -267,7 +310,7 @@ contract adminGuard(@domain, @nonce, @action, @args, @sigs,
                 match i {
                   (true, issuer) => {
                     new aCh in {
-                      fundContributeAmount!(issuer, payment, purse, *aCh) |
+                      fundContributeAmount!(issuer, payment, purse, brand, *aCh) |
                       for (@a <- aCh) {
                         match a {
                           (true, amount) => {

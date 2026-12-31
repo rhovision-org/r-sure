@@ -11,11 +11,17 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+
+try:
+    import current_fixture_driver as current
+except ImportError:
+    from harness import current_fixture_driver as current
 
 def _devnet_config() -> dict:
     """Read configs/devnet.json so phlo and endpoint settings are not decorative."""
@@ -41,6 +47,9 @@ class DevnetError(RuntimeError):
 
 
 def http_json(method: str, url: str, body=None, timeout: float = 30.0):
+    if current.enabled():
+        current.require_endpoints(NODE, ADMIN)
+        return current.http_json(method, url, body, timeout)
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
         url, data=data, method=method,
@@ -72,6 +81,8 @@ def write_term(term: str) -> str:
 
 def deploy(term: str, secret: str, phlo_limit: int = PHLO_LIMIT,
            phlo_price: int = PHLO_PRICE, valid_after: int | None = None) -> str:
+    if current.enabled():
+        raise DevnetError("current fixture allows only the verified deploy_and_wait path")
     vabn = height() if valid_after is None else valid_after
     path = write_term(term)
     proc = docker_exec([
@@ -148,7 +159,26 @@ def _propose_once() -> None:
         print(f"deploy: manual propose response {response!r}", file=sys.stderr)
 
 
+def current_identity() -> dict | None:
+    if not current.enabled():
+        return None
+    try:
+        return current.checked_identity(NODE, ADMIN)
+    except (current.CurrentFixtureError, OSError, subprocess.SubprocessError) as error:
+        raise DevnetError(str(error)) from error
+
+
 def deploy_and_wait(term: str, secret: str, **kwargs):
+    if current.enabled():
+        allowed = {"phlo_limit", "phlo_price"}
+        if kwargs.keys() - allowed:
+            raise DevnetError("current fixture does not support unverified explicit anchors")
+        try:
+            return current.submit(NODE, ADMIN, term, secret,
+                                  kwargs.get("phlo_limit", PHLO_LIMIT),
+                                  kwargs.get("phlo_price", PHLO_PRICE))
+        except (current.CurrentFixtureError, OSError, subprocess.SubprocessError) as error:
+            raise DevnetError(str(error)) from error
     deploy_id = deploy(term, secret, **kwargs)
     _propose_once()
     return deploy_id, deploy_result(deploy_id)
@@ -162,6 +192,8 @@ def deploy_same_block(terms: list[str], secret: str) -> list[str]:
 
 
 def propose() -> dict:
+    if current.enabled():
+        raise DevnetError("current fixture uses only the isolated node's proposer")
     return http_json("POST", f"{ADMIN}/api/v1/propose", timeout=120.0)
 
 
@@ -170,6 +202,8 @@ def explore(term: str):
 
 
 def faucet(address: str) -> dict:
+    if current.enabled():
+        current_identity()  # synthetic loopback only; subsequent spending requires verified receipt
     return http_json("POST", f"{NODE}/api/v1/faucet", body={"address": address})
 
 

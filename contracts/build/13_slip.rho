@@ -18,8 +18,51 @@ new
   slipRefundPayments, slipRefundFacet, slipRefundMove,
   slipFundIssuer, slipFundAmount,
   slipBindTerms, slipBindLines, slipBindCreate, slipBindDistribute,
-  slipOpenBroker, slipOpenTerms, slipOpenPayments, slipOpenPurse, slipOpenHeight
+  slipOpenBroker, slipOpenTerms, slipOpenPayments, slipOpenPurse, slipOpenHeight,
+  nativeNatAmount, nativeNatPayment, nativeNatBalance, nativeNatDeposit
 in {
+// Current native ERTP replies contain (brand, value), not a scalar.
+// Decode only the expected Nat brand, never a foreign or non-Nat amount.
+contract nativeNatAmount(@expectedBrand, @reply, ret) = {
+  match reply {
+    (true, (brand, value)) => {
+      if (brand == expectedBrand) {
+        match value {
+          Int => {
+            if (value >= 0) { ret!((true, value)) }
+            else { ret!((false, "invalid Nat amount")) }
+          }
+          _ => { ret!((false, "invalid Nat amount")) }
+        }
+      } else { ret!((false, "foreign Nat brand")) }
+    }
+    (false, _) => { ret!(reply) }
+    _ => { ret!((false, "invalid native amount reply")) }
+  }
+} |
+
+contract nativeNatPayment(@issuer, @payment, @brand, ret) = {
+  new ch in {
+    @issuer!("getAmountOf", payment, *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
+
+contract nativeNatBalance(@purse, @brand, ret) = {
+  new ch in {
+    @purse!("getCurrentAmount", *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
+
+// Deposit reports the new purse balance. Credit the pre-read payment quantity,
+// never the returned balance; a malformed successful native reply is refused.
+contract nativeNatDeposit(@purse, @payment, @brand, ret) = {
+  new ch in {
+    @purse!("deposit", payment, *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
 // Deployer identity helpers. r-cash owns accounts; r-sure only derives the owner id.
 
 contract authOwner(dId, ret) = {
@@ -553,9 +596,9 @@ contract authIsOwner(dId, @ownerId, ret) = {
     }
   } |
 
-  contract slipFundAmount(@issuer, @payment, ret) = {
+  contract slipFundAmount(@issuer, @payment, @brand, ret) = {
     new aCh in {
-      @issuer!("getAmountOf", payment, *aCh) |
+      nativeNatPayment!(issuer, payment, brand, *aCh) |
       for (@a <- aCh) {
         match a {
           (true, amount) => { ret!((true, amount)) }
@@ -565,14 +608,14 @@ contract authIsOwner(dId, @ownerId, ret) = {
     }
   } |
 
-  contract slipFundDeposit(@s, @payment, @purse, ret) = {
+  contract slipFundDeposit(@s, @payment, @purse, @brand, ret) = {
     new iCh2 in {
       slipFundIssuer!(s.get("assetId"), *iCh2) |
       for (@i <- iCh2) {
         match i {
           (true, issuer) => {
             new aCh2 in {
-              slipFundAmount!(issuer, payment, *aCh2) |
+              slipFundAmount!(issuer, payment, brand, *aCh2) |
               for (@a <- aCh2) {
                 match a {
                   (true, amount) => {
@@ -580,7 +623,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
                       ret!((false, "amount"))
                     } else {
                       new dCh in {
-                        @purse!("deposit", payment, *dCh) |
+                        nativeNatDeposit!(purse, payment, brand, *dCh) |
                         for (@d <- dCh) {
                           match d {
                             (true, _) => { ret!((true, amount)) }
@@ -967,7 +1010,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
                 slipState!(s) | ret2!((false, "not insured"))
               } else {
                 new fCh in {
-                  slipFundDeposit!(s, payment, purseV, *fCh) |
+                  slipFundDeposit!(s, payment, purseV, brandV, *fCh) |
                   for (@r <- fCh) {
                     match r {
                       (true, amount) => {
