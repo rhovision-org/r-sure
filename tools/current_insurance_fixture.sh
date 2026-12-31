@@ -28,6 +28,8 @@ mkdir -p "$rail/.devnet/genesis"
 (
   cd "$rail"
   .venv/bin/python tools/keygen.py --out .devnet/keys.json --count 22
+  # Preserve the existing named and numbered actors; add the distinct escrow fixture role.
+  .venv/bin/python tools/keygen.py --out .devnet/keys.json --names escrow-payee --count 1
 )
 (
   cd "$rgen"
