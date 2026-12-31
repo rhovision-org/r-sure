@@ -52,7 +52,7 @@ PY
 export RCASH_NET=devnet RCASH_REMOTE=1 RCASH_NODE=http://127.0.0.1:40403 RCASH_SHARD=/root
 export RCASH_DEPLOY_TIMEOUT=120 RCASH_FINALITY_TIMEOUT=120 RCASH_REQUIRE_VERIFIED_RECEIPT=1
 unset RCASH_SIGNING RCASH_GENESIS RCASH_NETWORK_ID
-"$rnode" run -s --dev-mode --autopropose --no-upnp --host 127.0.0.1 --api-host 127.0.0.1 --api-port-admin-http 40405 \
+"$rnode" run -s --dev-mode --autopropose --network-id rsure-current-fixture --no-upnp --host 127.0.0.1 --api-host 127.0.0.1 --api-port-admin-http 40405 \
   --data-dir "$rail/.devnet/node" --bonds-file "$rail/.devnet/genesis/bonds.txt" \
   --wallets-file "$rail/.devnet/genesis/wallets.txt" \
   --validator-private-key-path "$rail/.devnet/genesis/validator.key" \
