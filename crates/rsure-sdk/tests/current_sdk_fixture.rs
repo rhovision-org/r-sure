@@ -95,7 +95,10 @@ async fn reviewed_installation_and_exact_sdk_receipt_on_current_node() -> Result
         .with_phlo(4_000_000, 1);
     let installed = installer.deploy_term(&fixture_term()).await?;
     assert!(installed.is_success(), "{:?}", installed.status);
-    let proof = installed.inclusion.as_ref().ok_or("verified fixture inclusion")?;
+    let proof = installed
+        .inclusion
+        .as_ref()
+        .ok_or("verified fixture inclusion")?;
     assert_eq!(proof.genesis_hash, Some(genesis));
     let result = installed.result().ok_or("result")?;
     let returned = RhoValue::decode(result.first().ok_or("reply")?)?.to_json();
@@ -104,8 +107,13 @@ async fn reviewed_installation_and_exact_sdk_receipt_on_current_node() -> Result
     let mut components: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (i, component) in ComponentKey::ALL.iter().enumerate() {
         let uri = values[i + 1].as_str().ok_or("registered URI")?;
-        let slots = components.entry(component.manifest_file().into()).or_default();
-        slots.resize(slots.len().max(component.manifest_index() + 1), String::new());
+        let slots = components
+            .entry(component.manifest_file().into())
+            .or_default();
+        slots.resize(
+            slots.len().max(component.manifest_index() + 1),
+            String::new(),
+        );
         slots[component.manifest_index()] = uri.into();
     }
     let document = json!({
@@ -161,7 +169,12 @@ async fn reviewed_installation_and_exact_sdk_receipt_on_current_node() -> Result
     assert_eq!(written.receipt.shard_id, "/root");
     assert!(written.receipt.block_number > 0);
     assert_eq!(
-        written.receipt.block_hash.as_ref().ok_or("block hash")?.len(),
+        written
+            .receipt
+            .block_hash
+            .as_ref()
+            .ok_or("block hash")?
+            .len(),
         64
     );
     let stored = sdk

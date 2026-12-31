@@ -31,7 +31,9 @@ async fn main() -> Result<(), Error> {
             return Err("unknown isolated driver mode".into());
         }
         let manifest = Manifest::from_json(&std::fs::read_to_string(path)?)?;
-        let reviewed = manifest.chain_identity().ok_or("missing actual installation identity")?;
+        let reviewed = manifest
+            .chain_identity()
+            .ok_or("missing actual installation identity")?;
         assert_eq!(reviewed.network_id, network);
         assert_eq!(reviewed.shard_id, "/root");
         assert_eq!(reviewed.genesis_hash, genesis.to_hex());
