@@ -223,11 +223,21 @@ def _base_row(name: str, script: str, started_at: str) -> dict:
     }
 
 
+def _emit_progress(name: str, phase: str, started_at: str, row: dict | None = None) -> None:
+    """Flush metadata-only milestones to the retained job log before/after each run."""
+    event = {"suite": name, "phase": phase, "started_at": started_at}
+    if row is not None:
+        event.update({"status": row["status"], "returncode": row["returncode"],
+                      "seconds": row["seconds"]})
+    print("RSURE_PROGRESS " + json.dumps(event), flush=True)
+
+
 def run_suite(name: str) -> dict:
     """Run one behavioural suite and return its recorded row."""
     script = ROOT / "harness" / SUITES[name]
     started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     started = time.time()
+    _emit_progress(name, "start", started_at)
     if not script.is_file():
         print(f"--- {name}: not_run (missing {script.name}) ---")
         row = _base_row(name, SUITES[name], started_at)
@@ -235,6 +245,7 @@ def run_suite(name: str) -> dict:
                     "output": "missing script",
                     "env_reason": "missing suite script"})
         _write_row(row)
+        _emit_progress(name, "end", started_at, row)
         return row
 
     try:
@@ -300,6 +311,7 @@ def run_suite(name: str) -> dict:
         "env_reason": env_reason,
     }
     path = _write_row(row)
+    _emit_progress(name, "end", started_at, row)
     print(f"  wrote {path.relative_to(ROOT)}")
     return row
 
@@ -308,6 +320,7 @@ def run_command(name: str, argv: list[str], label: str | None = None) -> dict:
     """Run an explicit non-suite command and record pass/fail/not-run."""
     started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     started = time.time()
+    _emit_progress(name, "start", started_at)
     script = label or " ".join(argv)
     try:
         proc = subprocess.run(argv, cwd=ROOT, text=True, capture_output=True,
@@ -334,6 +347,7 @@ def run_command(name: str, argv: list[str], label: str | None = None) -> dict:
         "env_reason": output.strip().splitlines()[-1] if status == "not_run" else None,
     })
     path = _write_row(row)
+    _emit_progress(name, "end", started_at, row)
     print(f"  wrote {path.relative_to(ROOT)}")
     return row
 
