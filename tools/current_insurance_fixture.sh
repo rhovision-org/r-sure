@@ -47,6 +47,9 @@ genesis = Path(".devnet/genesis")
 rail = json.loads(Path(".devnet/keys.json").read_text())
 rgen = json.loads(Path(sys.argv[1]).read_text())
 assert rail["deployer"]["address"] == DEPLOYER_ADDR == rgen["deployer"]["address"]
+# Dedicated fresh syndicate owners and the separate insured must be funded at genesis.
+roles = ["business", "deployer", "escrow-payee", "key15", "key16", "key17"]
+assert len({rail[name]["address"] for name in roles}) == len(roles)
 addresses = sorted({key["address"] for keys in (rail, rgen) for key in keys.values()})
 (genesis / "wallets.txt").write_text("".join(address + ",1000000000000\n" for address in addresses))
 PY
@@ -114,11 +117,19 @@ test "$RSURE_CURRENT_RAIL_ROOT" != "$RSURE_CURRENT_RGEN_ROOT"
     | tee .devnet/verified-installation.json \
     | jq -e --arg genesis "$RSURE_CURRENT_GENESIS" '.genesisHash == $genesis and .verifiedComponents == 21' >/dev/null
   # One run covers all 41 suites, including the three integrated journeys.
-  make unit-all PY=.venv/bin/python
+  # Keep the historical aggregate in the source tree out of this fresh run.
+  test ! -e deployments/suite-results.json
+  test -z "$(find deployments -name 'suite-result-*.json' -print -quit)"
+  RSURE_SUITE_TIMEOUT=2400 make unit-all PY=.venv/bin/python
   jq -e '[.results[] | .status == "pass"] | length == 41 and all' deployments/suite-results.json
   .venv/bin/python - <<'PY'
 import json, os
 from pathlib import Path
+from harness.run_suites import SUITES
+results = json.loads(Path("deployments/suite-results.json").read_text())["results"]
+assert [row["suite"] for row in results] == list(SUITES)
+assert all(row["returncode"] == row["failed"] == 0 and
+           row["passed"] == row["assertions"] > 0 for row in results)
 ledger = Path(".devnet/current-receipts.jsonl")
 rows = [json.loads(line) for line in ledger.read_text().splitlines()]
 assert rows and all(row["verified"] and row["genesisHash"] == os.environ["RSURE_CURRENT_GENESIS"] for row in rows)

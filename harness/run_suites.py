@@ -230,6 +230,14 @@ def _emit_progress(name: str, phase: str, started_at: str, row: dict | None = No
         event.update({"status": row["status"], "returncode": row["returncode"],
                       "seconds": row["seconds"]})
     print("RSURE_PROGRESS " + json.dumps(event), flush=True)
+    if os.environ.get("RSURE_CURRENT_RECEIPT_LEDGER"):
+        fields = ("suite", "started_at", "status", "returncode", "seconds",
+                  "assertions", "passed", "failed")
+        rows = _rows_from_disk()
+        completed = [{key: rows[suite].get(key) for key in fields}
+                     for suite in SUITES if suite in rows]
+        progress = {"latest": event, "completed": completed}
+        _atomic_write(RESULT_DIR / "suite-progress.json", json.dumps(progress, indent=2) + "\n")
 
 
 def run_suite(name: str) -> dict:

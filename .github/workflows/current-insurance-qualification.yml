@@ -1,7 +1,9 @@
 name: current-insurance-qualification
 on:
   push:
-    branches: [aria/rsure-current-insurance-qualification-20261231]
+    branches:
+      - aria/rsure-current-insurance-qualification-20261231
+      - aria/rsure-current-insurance-attribution-20261231
     paths:
       - '.github/workflows/current-insurance-qualification.yml'
       - 'contracts/**'
@@ -17,7 +19,8 @@ permissions:
 jobs:
   isolated-insurance:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # The serial campaign includes the full rail, r-gen and all 41 suites.
+    timeout-minutes: 330
     env:
       RAIL_SOURCE: 9bcc2121d438bb205e3d44a0fc3e45a2bac22cf1
       RGEN_SOURCE: 953851b174e1d117d29cb91245547dfd1e73de28
@@ -31,6 +34,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Separate the checked-in historical aggregate from this run
+        run: |
+          if test -f deployments/suite-results.json; then
+            mv deployments/suite-results.json "$RUNNER_TEMP/rsure-historical-results.json"
+          fi
       - uses: actions/checkout@v4
         with:
           repository: rhovision-org/r-cash
@@ -134,6 +142,7 @@ jobs:
           path: |
             deployments/devnet.json
             deployments/suite-results.json
+            deployments/suite-progress.json
             .devnet/current-receipts.jsonl
             .devnet/verified-installation.json
             .devnet/node.log
