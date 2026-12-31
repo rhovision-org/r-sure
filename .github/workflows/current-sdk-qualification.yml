@@ -1,7 +1,7 @@
 name: current-sdk-qualification
 on:
   push:
-    branches: [aria/rsure-current-sdk-qualification-20261231]
+    branches: [aria/rsure-current-sdk-qualification-20261231, aria/rsure-current-insurance-attribution-20261231]
     paths:
       - '.github/workflows/current-sdk-qualification.yml'
       - 'crates/rsure-sdk/**'
