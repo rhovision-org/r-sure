@@ -34,6 +34,14 @@ export function parseWrite<T>(text: string): WriteEnvelope<T> {
   const envelope = decode<T>(text);
   if (!envelope.ok) throw new ChainRefusal(envelope);
   if (!("deploy" in envelope)) throw new Error("expected a write envelope");
+  const receipt = envelope.deploy;
+  if (receipt.finalized !== true || typeof receipt.blockHash !== "string"
+      || !/^[0-9a-f]{64}$/i.test(receipt.blockHash)
+      || typeof receipt.genesisHash !== "string" || !/^[0-9a-f]{64}$/i.test(receipt.genesisHash)
+      || typeof receipt.shardId !== "string" || !receipt.shardId.startsWith("/")
+      || !Number.isSafeInteger(receipt.blockNumber) || receipt.blockNumber < 1) {
+    throw new Error("write has no verified chain-bound finalized inclusion");
+  }
   return envelope as WriteEnvelope<T>;
 }
 

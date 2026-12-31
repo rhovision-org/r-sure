@@ -1,8 +1,9 @@
 //! Explore/deploy glue and Rholang call templates.
 
 use rcash_chain::node::DeployStatus;
+use rcash_chain::ChainIdentity;
 use rcash_chain::rho_expr::{Reply, RhoValue};
-use rcash_sdk::Client as RcashClient;
+use rcash_sdk::{Client as RcashClient, DeployOutcome};
 use rsure_core::render::quote_str;
 use rsure_core::PROJECT_TERM_BUDGET;
 use serde_json::Value;
@@ -41,6 +42,8 @@ pub struct DeployReceipt {
     pub finalized: bool,
     pub block_hash: Option<String>,
     pub block_number: i64,
+    pub genesis_hash: String,
+    pub shard_id: String,
     pub term_bytes: usize,
     pub status_text: String,
     pub reply: Option<RhoValue>,
@@ -135,46 +138,53 @@ pub async fn explore_value(client: &RcashClient, term: &str) -> Result<(RhoValue
 /// Sign, submit and wait for a deploy.
 pub async fn deploy_receipt(client: &RcashClient, term: &str) -> Result<DeployReceipt> {
     check_size(term)?;
+    let identity = client.signing_policy().identity().ok_or_else(|| {
+        SdkError::Manifest("deploy receipt requires pinned D-1 identity".into())
+    })?;
     let outcome = client.deploy_term(term).await?;
+    receipt_from_outcome(outcome, identity, term.len())
+}
+
+fn receipt_from_outcome(
+    outcome: DeployOutcome,
+    identity: &ChainIdentity,
+    term_bytes: usize,
+) -> Result<DeployReceipt> {
     let status_text = outcome.status.status_text();
-    let block_hash = outcome.status.block().map(|block| block.block_hash.clone());
-    let block_number = outcome
-        .status
-        .block()
-        .map(|block| block.block_number)
-        .unwrap_or_default();
-    if !outcome.finalized {
-        return Err(SdkError::Unknown {
-            deploy_id: outcome.deploy_id,
-            last: status_text,
-        });
-    }
-    let reply = match &outcome.status {
-        DeployStatus::ProcessedWithSuccess { deploy_result, .. } => {
-            deploy_result.first().map(RhoValue::decode).transpose()?
-        }
-        DeployStatus::ProcessedWithError {
-            deploy_error,
-            block,
-        } => {
-            return Err(SdkError::DeployFailed {
-                error: deploy_error.clone(),
-                block_hash: Some(block.block_hash.clone()),
-            })
-        }
-        DeployStatus::NotProcessed { status } => {
-            return Err(SdkError::Unknown {
-                deploy_id: outcome.deploy_id,
-                last: status.clone(),
-            })
-        }
+    let Some(inclusion) = outcome.inclusion.as_ref() else {
+        return Err(SdkError::Unknown { deploy_id: outcome.deploy_id, last: status_text });
     };
+    if !outcome.finalized || inclusion.shard_id != identity.shard_id
+        || inclusion.genesis_hash != Some(identity.genesis_hash)
+    {
+        return Err(SdkError::Unknown { deploy_id: outcome.deploy_id, last: status_text });
+    }
+    let block_hash = Some(inclusion.block_hash.clone());
+    let block_number = inclusion.block_number;
+    if !outcome.is_success() {
+        return match &outcome.status {
+            DeployStatus::ProcessedWithError { deploy_error, .. } => Err(SdkError::DeployFailed {
+                error: deploy_error.clone(), block_hash,
+            }),
+            _ if inclusion.errored => Err(SdkError::DeployFailed {
+                error: inclusion.system_deploy_error.clone().unwrap_or_else(|| "verified deploy error".into()),
+                block_hash,
+            }),
+            _ => Err(SdkError::Unknown { deploy_id: outcome.deploy_id, last: status_text }),
+        };
+    }
+    let reply = outcome.result()
+        .and_then(|result| result.first())
+        .map(RhoValue::decode)
+        .transpose()?;
     Ok(DeployReceipt {
         deploy_id: outcome.deploy_id,
         finalized: true,
         block_hash,
         block_number,
-        term_bytes: term.len(),
+        genesis_hash: identity.genesis_hash.to_hex(),
+        shard_id: identity.shard_id.clone(),
+        term_bytes,
         status_text,
         reply,
     })
@@ -200,6 +210,69 @@ pub fn reply_json(receipt: &DeployReceipt) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verified_receipt_rejects_provisional_or_wrong_chain_inclusion() -> Result<()> {
+        use rcash_chain::node::{BlockInfo, VerifiedInclusion};
+        use rcash_chain::GenesisHash;
+
+        let genesis = GenesisHash::parse_hex(&"ab".repeat(32))?;
+        let identity = ChainIdentity::new(Some("fixture".into()), "/root", genesis)?;
+        let status = DeployStatus::ProcessedWithSuccess {
+            deploy_result: Vec::new(),
+            block: BlockInfo {
+                block_hash: "11".repeat(32),
+                block_number: 7,
+                shard_id: "/root".into(),
+                timestamp: 0,
+            },
+        };
+        let inclusion = VerifiedInclusion {
+            block_hash: "22".repeat(32),
+            block_number: 8,
+            shard_id: "/root".into(),
+            genesis_hash: Some(genesis),
+            errored: false,
+            system_deploy_error: None,
+        };
+        let outcome = DeployOutcome {
+            deploy_id: "fixture-deploy".into(),
+            status,
+            finalized: true,
+            inclusion: None,
+        };
+        assert!(matches!(
+            receipt_from_outcome(outcome.clone(), &identity, 3),
+            Err(SdkError::Unknown { .. })
+        ));
+        let mut wrong = outcome.clone();
+        wrong.inclusion = Some(VerifiedInclusion {
+            genesis_hash: Some(GenesisHash::parse_hex(&"cd".repeat(32))?),
+            ..inclusion.clone()
+        });
+        assert!(matches!(
+            receipt_from_outcome(wrong, &identity, 3),
+            Err(SdkError::Unknown { .. })
+        ));
+        let mut errored = outcome.clone();
+        errored.inclusion = Some(VerifiedInclusion {
+            errored: true,
+            ..inclusion.clone()
+        });
+        assert!(matches!(
+            receipt_from_outcome(errored, &identity, 3),
+            Err(SdkError::DeployFailed { .. })
+        ));
+        let verified = receipt_from_outcome(
+            DeployOutcome { inclusion: Some(inclusion), ..outcome },
+            &identity,
+            3,
+        )?;
+        assert_eq!(verified.block_hash, Some("22".repeat(32)));
+        assert_eq!(verified.block_number, 8);
+        assert_eq!(verified.genesis_hash, genesis.to_hex());
+        Ok(())
+    }
 
     #[test]
     fn resolve_has_three_arguments() {

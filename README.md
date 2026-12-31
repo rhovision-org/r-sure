@@ -100,3 +100,24 @@ for the current state. Developer notes are in `AGENTS.md`.
 ## License
 
 AGPL-3.0-only. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+
+
+### D-1 installation identity
+
+Signed SDK/WASM/browser writes require an independently reviewed deployment
+manifest with its actual installed root and components plus the metadata
+`"chainIdentity": {"networkId": "...", "shardId": "...", "genesisHash": "..."}`.
+The genesis is the 64-hex height-zero hash. The client checks network, primary
+topology, height-zero block, and actual Root resolution against the supplied
+reviewed manifest before signing or funding. Missing or mismatched metadata
+is a refusal, not legacy signing or trust-on-first-use.
+
+The former public Testnet `testnet-133b1d307b175012` / genesis
+`133b1d307b1750129cf0cfb69c4c8f950da21c4e8db2a6a076464d0ccfd98d44`
+is historical. Current Testnet has reviewed genesis
+`b8ff68fc33437e42528a340d8e69b13ccc4fc6be25b6bb8848362d7e77e38919`
+(rhovision-org/rholo#729); no current r-sure installation manifest is asserted
+here. Do not relabel an old root or component registry as a new installation.
+A reviewed actual installation manifest is required to enable writes.
+Finalized receipts use verified non-rejected deploy inclusion on the signed
+chain, not a provisional execution status or an inclusion-block boolean.

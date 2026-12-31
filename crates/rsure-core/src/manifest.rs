@@ -6,15 +6,42 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::component::ComponentKey;
 use crate::error::CoreError;
 
+/// The reviewed chain that the root and component URIs were installed on.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestChainIdentity {
+    pub network_id: String,
+    pub shard_id: String,
+    pub genesis_hash: String,
+}
+
+impl ManifestChainIdentity {
+    fn from_value(value: &Value) -> Result<Self, CoreError> {
+        let mut identity: Self = serde_json::from_value(value.clone())
+            .map_err(|error| CoreError::Manifest(format!("chainIdentity: {error}")))?;
+        if identity.network_id.is_empty()
+            || !identity.shard_id.starts_with('/')
+            || identity.genesis_hash.len() != 64
+            || !identity.genesis_hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            return Err(CoreError::Manifest("invalid chainIdentity".into()));
+        }
+        identity.genesis_hash.make_ascii_lowercase();
+        Ok(identity)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     root_uri: String,
     components: BTreeMap<String, Vec<String>>,
+    chain_identity: Option<ManifestChainIdentity>,
 }
 
 impl Manifest {
@@ -47,9 +74,14 @@ impl Manifest {
             flat.insert(file.clone(), uris);
         }
 
+        let chain_identity = value
+            .get("chainIdentity")
+            .map(ManifestChainIdentity::from_value)
+            .transpose()?;
         let manifest = Self {
             root_uri,
             components: flat,
+            chain_identity,
         };
         manifest.check_shape()?;
         Ok(manifest)
@@ -77,6 +109,11 @@ impl Manifest {
             }
         }
         Ok(())
+    }
+
+    /// Older unbound manifests remain readable, never an authorization for writes.
+    pub fn chain_identity(&self) -> Option<&ManifestChainIdentity> {
+        self.chain_identity.as_ref()
     }
 
     pub fn root_uri(&self) -> &str {
@@ -134,6 +171,19 @@ mod tests {
         assert_eq!(manifest.root_uri(), "rho:id:root");
         assert_eq!(manifest.component_uri(ComponentKey::Clock), "rho:id:c");
         assert_eq!(manifest.component_uri(ComponentKey::ClaimBook), "rho:id:cb");
+    }
+
+    #[test]
+    fn manifest_identity_is_optional_for_reads_but_validated_when_present() {
+        assert!(Manifest::from_json(DOCUMENT).unwrap().chain_identity().is_none());
+        let mut value: Value = serde_json::from_str(DOCUMENT).unwrap();
+        value["chainIdentity"] = serde_json::json!({
+            "networkId": "fixture-network", "shardId": "/root", "genesisHash": "ab".repeat(32)
+        });
+        let manifest = Manifest::from_json(&value.to_string()).unwrap();
+        assert_eq!(manifest.chain_identity().unwrap().genesis_hash, "ab".repeat(32));
+        value["chainIdentity"]["genesisHash"] = serde_json::json!("not a genesis");
+        assert!(Manifest::from_json(&value.to_string()).is_err());
     }
 
     #[test]
