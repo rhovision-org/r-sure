@@ -47,17 +47,21 @@ def main() -> int:
         A.expect("byInsured", escrow_uri in actors.invoke(book, "byInsured", f'"{insured}"')[1],
                  True)
         A.cover('EscrowBook@"verify"', "success")
-        A.expect("verify", actors.invoke(book, "verify", f'"{escrow_uri}"')[1], True)
+        # Decoding turns ExprUri into str. EscrowBook compares registry URIs by type.
+        A.expect("verify", actors.invoke(book, "verify", f'`{escrow_uri}`'), True)
 
         A.cover('Escrow@"fund"', "success")
+        A.expect_refusal("open escrow refuses more than its target",
+                         actors.pay(escrow_uri, "fund", ["*dId", "$payment"], 101,
+                                    key=p.insured), "amount")
         A.expect("fund the target",
                  actors.pay(escrow_uri, "fund", ["*dId", "$payment"], 100, key=p.insured),
                  (True, 100))
         A.expect("funded", actors.invoke(escrow_uri, "info")[1].get("status"), "funded")
         A.cover('Escrow@"fund"', "refusal")
-        A.expect_refusal("over-funding refused",
+        A.expect_refusal("funded escrow refuses further funding",
                          actors.pay(escrow_uri, "fund", ["*dId", "$payment"], 1,
-                                    key=p.insured), "amount")
+                                    key=p.insured), "closed")
 
         A.cover('Escrow@"claim"', "success")
         A.expect_ok("insured claims", actors.invoke(

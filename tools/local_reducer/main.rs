@@ -693,16 +693,27 @@ async fn run() -> Result<(), Error> {
     Issuer, Purse in {
   contract Resolver(@"issuer", @assetId, ret) = { ret!((true, "REV-brand", *Issuer)) } |
   contract Issuer(@"makeEmptyPurse", ret) = { ret!((true, *Purse)) } |
-  contract Issuer(@"getAmountOf", @payment, ret) = { match payment { "premium:1000" => { ret!((true, 1000)) } "stub-payment" => { ret!((true, 6000)) } amount => { ret!((true, amount)) } } } |
-  contract Purse(@"deposit", @payment, ret) = { ret!((true, 0)) } |
-  contract Purse(@"getAmountOf", @payment, ret) = { ret!((true, 6000)) } |
-  contract Purse(@"getCurrentAmount", ret) = { ret!((true, 6000)) } |
+  contract Issuer(@"getAmountOf", @payment, ret) = {
+    match payment {
+      "premium:1000" => { ret!((true, ("REV-brand", 1000))) }
+      "stub-payment" => { ret!((true, ("REV-brand", 6000))) }
+      "foreign-payment" => { ret!((true, ("OTHER-brand", 6000))) }
+      "negative-payment" => { ret!((true, ("REV-brand", -1))) }
+      "non-nat-payment" => { ret!((true, ("REV-brand", "6000"))) }
+      "legacy-payment" => { ret!((true, 6000)) }
+      amount => { ret!((true, ("REV-brand", amount))) }
+    }
+  } |
+  // Deliberately distinct returned balance: accounting must use the payment amount.
+  contract Purse(@"deposit", @payment, ret) = { ret!((true, ("REV-brand", 9000))) } |
+  contract Purse(@"getAmountOf", @payment, ret) = { ret!((true, ("REV-brand", 6000))) } |
+  contract Purse(@"getCurrentAmount", ret) = { ret!((true, ("REV-brand", 6000))) } |
   contract Purse(@"withdraw", @spec, ret) = { match spec { (brand, amount) => { ret!((true, amount)) } } } |
   contract AccountFactory(@"accountOf", @owner, ret) = { ret!((true, *Account)) } |
   contract AccountFactory(@"getOrCreate", @pk, ret) = { ret!((true, *Account, "stub-owner")) } |
   contract Account(@"depositFacet", @assetId, ret) = { ret!((true, *Facet)) } |
   contract Account(@"deposit", @payment, ret) = { ret!((true, 0)) } |
-  contract Facet(@"deposit", @payment, ret) = { ret!((true, 0)) } |
+  contract Facet(@"deposit", @payment, ret) = { ret!((true, ("REV-brand", 9000))) } |
   rs!(bundle+{*Resolver}, *resolverCh) |
   rs!(bundle+{*AccountFactory}, *factoryCh) |
   for (@resolverUri <- resolverCh; @factoryUri <- factoryCh) {
@@ -807,11 +818,35 @@ async fn run() -> Result<(), Error> {
         .ok_or_else(|| std::io::Error::other(format!("syndicate create: {syndicate}")))?;
     println!("local-reducer: syndicate {syndicate_id} {syndicate_uri}");
 
+    let before_invalid = reducer.uri_call(&syndicate_uri, "info", "").await?;
+    for (payment, reason) in [
+        ("foreign-payment", "foreign Nat brand"),
+        ("negative-payment", "invalid Nat amount"),
+        ("non-nat-payment", "invalid Nat amount"),
+        ("legacy-payment", "invalid native amount reply"),
+    ] {
+        let refused = reducer
+            .uri_call(&syndicate_uri, "contribute", &format!(r#", *dId, "{payment}""#))
+            .await?;
+        expect_refusal("invalid native amount", &refused, reason)?;
+        let after_invalid = reducer.uri_call(&syndicate_uri, "info", "").await?;
+        if before_invalid != after_invalid {
+            return Err(std::io::Error::other("invalid native amount changed syndicate state").into());
+        }
+    }
+    println!("local-reducer: foreign, negative, non-Nat and legacy scalar payments refused unchanged");
+
     let contributed = reducer
         .uri_call(&syndicate_uri, "contribute", r#", *dId, "stub-payment""#)
         .await?;
     if !contributed.contains("true") {
         return Err(std::io::Error::other(format!("contribute: {contributed}")).into());
+    }
+    let funded_syndicate = reducer.uri_call(&syndicate_uri, "info", "").await?;
+    if !funded_syndicate.contains(r#""capital" : 6000"#) {
+        return Err(std::io::Error::other(format!(
+            "syndicate capital must use payment 6000, not returned balance 9000: {funded_syndicate}"
+        )).into());
     }
     println!("local-reducer: contributed {contributed}");
 

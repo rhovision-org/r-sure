@@ -153,7 +153,7 @@ class Placement:
                  aggregate: int = 5000, per_claim: int = 1000,
                  deductible: int = 0, capital: int | None = None,
                  share_bps: int = 10000, broker_bps: int = 1000,
-                 solvency_bps: int = 10000,
+                 solvency_bps: int = 10000, engineering_bps: int = 1000,
                  fund_bps: int = 250, period_blocks: int = 1000,
                  expiry_blocks: int = 1000, notice_blocks: int = 1000,
                  asset_id: str = "REV", **term_overrides):
@@ -179,7 +179,7 @@ class Placement:
         self.asset_id = asset_id
         self.kasset_ref = f"rho:id:fixture-kasset-{self.token}"
         self.kasset_hash = f"kasset:{self.name}"
-        self.variance_bps = 1000
+        self.variance_bps = engineering_bps
         self.term_overrides = term_overrides
 
         self.terms = terms(
@@ -379,13 +379,14 @@ class Placement:
         self.risk_id, self.risk_uri = reply[1], reply[2]
         return self.risk_uri
 
-    def assess_risk(self, quoted_premium: int | None = None) -> tuple:
+    def assess_risk(self, quoted_premium: int | None = None, *,
+                    insurer_bps: int = 2000) -> tuple:
         premium = quoted_premium or self.premium
         assessment = {
             "quotedPremium": premium,
             "recommendedLimit": self.per_claim,
             "expectedLoss": max(1, premium * 9 // 10),
-            "varianceBps": 2000,
+            "varianceBps": insurer_bps,
             "loadBps": 2000,
             "basisHash": f"underwriting:{self.name}",
             "toleranceBps": 2000,

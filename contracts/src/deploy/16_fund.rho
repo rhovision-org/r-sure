@@ -11,8 +11,10 @@ new
   rootCh, c, ack,
   adminGuard, fundResolve, fundPurse, fundAdmin, fundMake, porch, isPaused,
   fundContributeIssuer, fundContributeAmount, fundContributionNew,
-  fundCoverFacet, fundCoverMove
+  fundCoverFacet, fundCoverMove,
+  nativeNatAmount, nativeNatPayment, nativeNatBalance, nativeNatDeposit
 in {
+  // @@INLINE:lib/NativeNatAmount.rho@@
   // @@INLINE:lib/AdminGuard.rho@@
 
   contract fundResolve(@key, ret) = {
@@ -139,14 +141,14 @@ in {
     }
   } |
 
-  contract fundContributeAmount(@issuer, @payment, @purse, ret) = {
+  contract fundContributeAmount(@issuer, @payment, @purse, @brand, ret) = {
     new aCh in {
-      @issuer!("getAmountOf", payment, *aCh) |
+      nativeNatPayment!(issuer, payment, brand, *aCh) |
       for (@a <- aCh) {
         match a {
           (true, amount) => {
             new dCh in {
-              @purse!("deposit", payment, *dCh) |
+              nativeNatDeposit!(purse, payment, brand, *dCh) |
               for (@d <- dCh) {
                 match d {
                   (true, _) => { ret!((true, amount)) }
@@ -247,7 +249,7 @@ in {
                 match i {
                   (true, issuer) => {
                     new aCh in {
-                      fundContributeAmount!(issuer, payment, purse, *aCh) |
+                      fundContributeAmount!(issuer, payment, purse, brand, *aCh) |
                       for (@a <- aCh) {
                         match a {
                           (true, amount) => {

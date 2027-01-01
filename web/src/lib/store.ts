@@ -4,6 +4,7 @@ import * as db from "./db";
 import {
   DEVNET,
   manifestUrl,
+  manifestIdentity,
   networkForNode,
   type NetworkProfile,
 } from "./network";
@@ -183,25 +184,20 @@ export const useWallet = create<WalletState>((set, get) => ({
     if (!client) return;
     set({ readiness: { ...get().readiness, state: "checking", error: undefined } });
     try {
+      const document = get().manifest;
+      if (!document) throw new Error("Reviewed installation manifest missing.");
+      const profile = get().profile;
+      const identity = manifestIdentity(profile, document);
       const status = JSON.parse(await retry(() => client.status())) as {
         networkId?: string;
         shardId?: string;
       };
-      const profile = get().profile;
-      if (
-        profile.expectedNetworkId &&
-        status.networkId &&
-        status.networkId !== profile.expectedNetworkId
-      ) {
-        throw new Error(
-          `network mismatch: expected ${profile.expectedNetworkId}, node reports ${status.networkId}`,
-        );
+      if (status.networkId !== identity.networkId || status.shardId !== identity.shardId) {
+        throw new Error("Node network or shard does not match the reviewed installation.");
       }
-      if (status.shardId && status.shardId !== profile.shard) {
-        throw new Error(
-          `shard mismatch: expected ${profile.shard}, node reports ${status.shardId}`,
-        );
-      }
+      // WASM independently checks primary topology, block zero and all reviewed
+      // Root component URIs. UI status alone is not signing authorization.
+      await client.verify_installation();
       const resolved = JSON.parse(await retry(() => client.resolve_all())) as {
         ok: boolean;
         components?: Record<string, { uri: string; version: number }>;
@@ -211,6 +207,7 @@ export const useWallet = create<WalletState>((set, get) => ({
         throw new Error(resolved.message ?? "component resolution failed");
       }
       const components = resolved.components;
+      if (get().client !== client || get().manifest !== document) return;
       set({
         readiness: {
           state: "ready",
@@ -221,6 +218,7 @@ export const useWallet = create<WalletState>((set, get) => ({
         },
       });
     } catch (error) {
+      if (get().client !== client) return;
       set({
         readiness: { state: "error", error: text(error) },
       });

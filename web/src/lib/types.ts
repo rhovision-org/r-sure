@@ -21,6 +21,8 @@ export interface Receipt {
   finalized: boolean;
   blockHash: string | null;
   blockNumber: number;
+  genesisHash: string;
+  shardId: string;
   termBytes: number;
   status: string;
 }

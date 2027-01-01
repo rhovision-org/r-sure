@@ -20,8 +20,51 @@ new
   escrowAgreeCheck, escrowExpireCheck,
   escrowMakePurse, escrowDeposit, escrowMoveOut, escrowMove, escrowMaybeMove,
   escrowFundApply, escrowSettlePay,
-  escrowMake
+  escrowMake,
+  nativeNatAmount, nativeNatPayment, nativeNatBalance, nativeNatDeposit
 in {
+// Current native ERTP replies contain (brand, value), not a scalar.
+// Decode only the expected Nat brand, never a foreign or non-Nat amount.
+contract nativeNatAmount(@expectedBrand, @reply, ret) = {
+  match reply {
+    (true, (brand, value)) => {
+      if (brand == expectedBrand) {
+        match value {
+          Int => {
+            if (value >= 0) { ret!((true, value)) }
+            else { ret!((false, "invalid Nat amount")) }
+          }
+          _ => { ret!((false, "invalid Nat amount")) }
+        }
+      } else { ret!((false, "foreign Nat brand")) }
+    }
+    (false, _) => { ret!(reply) }
+    _ => { ret!((false, "invalid native amount reply")) }
+  }
+} |
+
+contract nativeNatPayment(@issuer, @payment, @brand, ret) = {
+  new ch in {
+    @issuer!("getAmountOf", payment, *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
+
+contract nativeNatBalance(@purse, @brand, ret) = {
+  new ch in {
+    @purse!("getCurrentAmount", *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
+
+// Deposit reports the new purse balance. Credit the pre-read payment quantity,
+// never the returned balance; a malformed successful native reply is refused.
+contract nativeNatDeposit(@purse, @payment, @brand, ret) = {
+  new ch in {
+    @purse!("deposit", payment, *ch) |
+    for (@reply <- ch) { nativeNatAmount!(brand, reply, *ret) }
+  }
+} |
 contract resolveComponent(@key, ret) = {
   new rCh, Root, kCh in {
     rl!(`__ROOT_URI__`, *rCh) |
@@ -282,9 +325,9 @@ contract authIsOwner(dId, @ownerId, ret) = {
     }
   } |
 
-  contract escrowFundApply(@s, @purse, @payment, @amount, stateCell, ret) = {
+  contract escrowFundApply(@s, @purse, @brand, @payment, @amount, stateCell, ret) = {
     new dCh, stCh in {
-      @purse!("deposit", payment, *dCh) |
+      nativeNatDeposit!(purse, payment, brand, *dCh) |
       escrowFundedStatus!(s.get("funded") + amount, s.get("target"), *stCh) |
       for (@d <- dCh; @newStatus <- stCh) {
         match d {
@@ -585,7 +628,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
       } |
 
       contract Escrow(@"balance", ret2) = {
-        @purseV!("getCurrentAmount", *ret2)
+        nativeNatBalance!(purseV, brandV, *ret2)
       } |
 
       contract Escrow(@"fund", dId2, @payment, ret2) = {
@@ -596,7 +639,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
             else {
               new aCh, amtCh in {
                 authOwner!(*dId2, *aCh) |
-                @issuerV!("getAmountOf", payment, *amtCh) |
+                nativeNatPayment!(issuerV, payment, brandV, *amtCh) |
                 for (@(true, who) <- aCh; @amt <- amtCh) {
                   match amt {
                     (true, amount) => {
@@ -615,7 +658,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
                                         escrowState!(s) | ret2!(chk)
                                       }
                                       (true, Nil) => {
-                                        escrowFundApply!(s, purseV, payment, amount,
+                                        escrowFundApply!(s, purseV, brandV, payment, amount,
                                                           *escrowState, *ret2)
                                       }
                                     }
@@ -644,7 +687,7 @@ contract authIsOwner(dId, @ownerId, ret) = {
             else {
               new aCh, amtCh in {
                 authOwner!(*dId2, *aCh) |
-                @issuerV!("getAmountOf", payment, *amtCh) |
+                nativeNatPayment!(issuerV, payment, brandV, *amtCh) |
                 for (@(true, who) <- aCh; @amt <- amtCh) {
                   match amt {
                     (true, amount) => {

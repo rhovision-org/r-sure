@@ -1,0 +1,99 @@
+name: current-sdk-qualification
+on:
+  push:
+    branches: [aria/rsure-current-sdk-qualification-20261231, aria/rsure-current-insurance-attribution-20261231]
+    paths:
+      - '.github/workflows/current-sdk-qualification.yml'
+      - 'crates/rsure-sdk/**'
+      - 'tools/current_sdk_fixture.sh'
+      - 'Cargo.lock'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  isolated-sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODE_SOURCE: 54bcb4c041f63dd7fbd5042de56acbf610bf3f8d
+      NODE_RUN: 52948810041
+      NODE_ARTIFACT: 18322534076
+      NODE_ZIP: e1331be6bdf55d445f8edcd244b11ba973da40b071751b05a334c65a648c19e4
+      NODE_BINARY: 7c11b0bc8115936120c70489d4bfc0d4f319d0c776ed5e4616335a42016e848c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+      - name: Build the exact ignored SDK fixture
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m venv "$RUNNER_TEMP/fixture-venv"
+          "$RUNNER_TEMP/fixture-venv/bin/pip" install --disable-pip-version-check coincurve==21.0.0 pycryptodome==3.23.0
+          cargo +1.95.0 test --locked -p rsure-sdk --test current_sdk_fixture --no-run --message-format=json > "$RUNNER_TEMP/test-build.json"
+          jq -ser '[.[] | select(.reason == "compiler-artifact" and .target.name == "current_sdk_fixture" and .executable != null) | .executable] | if length == 1 then .[0] else error("fixture executable not unique") end' "$RUNNER_TEMP/test-build.json" > "$RUNNER_TEMP/fixture-bin"
+      - name: Verify exact archived node provenance and bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/rhovision-org/rholo/actions/artifacts/$NODE_ARTIFACT" > "$RUNNER_TEMP/node-metadata.json"
+          jq -e --arg sha "$NODE_SOURCE" --arg digest "sha256:$NODE_ZIP" --argjson id "$NODE_ARTIFACT" --argjson run "$NODE_RUN" '
+            .id == $id and .expired == false and .workflow_run.id == $run and
+            .workflow_run.head_sha == $sha and .digest == $digest
+          ' "$RUNNER_TEMP/node-metadata.json"
+          gh api "repos/rhovision-org/rholo/actions/artifacts/$NODE_ARTIFACT/zip" > "$RUNNER_TEMP/node.zip"
+          echo "$NODE_ZIP  $RUNNER_TEMP/node.zip" | sha256sum -c -
+          python - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root / "node.zip") as archive:
+              assert set(archive.namelist()) == {"rnode", "rnode.sha256"}
+              archive.extractall(root / "verified-rnode")
+          PY
+          cd "$RUNNER_TEMP/verified-rnode"
+          echo "$NODE_BINARY  rnode" | sha256sum -c -
+          grep -Fx "$NODE_BINARY  rnode" rnode.sha256
+          chmod +x rnode
+      - name: Qualify the reviewed synthetic root and exact D-1 receipt in loopback
+        run: |
+          set -euo pipefail
+          fixture="$(cat "$RUNNER_TEMP/fixture-bin")"
+          test -x "$fixture"
+          sudo unshare --net -- bash -ceu '
+            ip link set lo up
+            exec runuser -u "$1" -- env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$2" \
+              bash "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}"
+          ' bash "$(id -un)" "$HOME" "$PWD/tools/current_sdk_fixture.sh" "$PWD" \
+            "$RUNNER_TEMP/verified-rnode/rnode" "$fixture" "$RUNNER_TEMP/fixture-venv/bin/python" \
+            "$NODE_SOURCE" "$NODE_BINARY" "$GITHUB_SHA"
+      - name: Redact the disposable key from any retained log
+        if: always()
+        run: |
+          python - <<'PYCODE'
+          from pathlib import Path
+          log = Path(".devnet/node.log")
+          key = Path(".devnet/genesis/validator.key")
+          if log.is_file() and key.is_file():
+              secret = key.read_bytes().strip()
+              assert len(secret) == 64
+              log.write_bytes(log.read_bytes().replace(secret, b"[redacted-synthetic-key]"))
+          PYCODE
+      - name: Retain synthetic node log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: current-sdk-fixture-node-log
+          path: .devnet/node.log
+          if-no-files-found: ignore
+          include-hidden-files: true

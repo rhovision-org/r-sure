@@ -16,6 +16,8 @@ const result = spawnSync(
     "--release",
     "--out-dir",
     outDir,
+    "--",
+    "--locked",
   ],
   { cwd: repo, stdio: "inherit" },
 );

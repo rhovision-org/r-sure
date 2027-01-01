@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -20,7 +21,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import deploy as node  # noqa: E402
 import preflight  # noqa: E402
 from minify_rho import minify  # noqa: E402
-from rcash_paths import configured_manifest  # noqa: E402
+from rcash_paths import configured_manifest, rcash_dir  # noqa: E402
 
 ORDER = [
     "00_root.rho",
@@ -125,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.dry_run and not preflight.require_devnet("install"):
         return 2
+    current_identity = None if args.dry_run else node.current_identity()
+    if current_identity is not None and (args.only or args.dev_single_key):
+        raise SystemExit("current qualification requires a full installation and distinct admins")
 
     cfg = load_json(ROOT / "configs" / "devnet.json")
     rcash = load_json(ROOT / "configs" / "rcash.json")
@@ -144,20 +148,31 @@ def main(argv: list[str] | None = None) -> int:
 
     rcash_manifest = configured_manifest(
         cfg.get("rcash_manifest", rcash["root_manifest_path"]))
+    rail_qualification = None
     if rcash_manifest.is_file():
         rcash_root = load_json(rcash_manifest)["root_uri"]
+        if current_identity is not None:
+            rail_qualification = node.current.rail_pin(rcash_dir(), rcash_manifest)
     elif args.dry_run:
         rcash_root = "rho:id:dryrun-rcash"
     else:
         raise SystemExit(f"install: missing r-cash manifest {rcash_manifest}; "
                          "run `make rcash-install` first")
 
+    rgen_qualification = None
+    rgen_root = cfg.get("rgen_root_uri", "")
+    if current_identity is not None:
+        rgen_dir = Path(os.environ["RGEN_DIR"]).resolve()
+        rgen_manifest = Path(os.environ["RSURE_CURRENT_RGEN_MANIFEST"]).resolve()
+        rgen_qualification = node.current.rgen_pin(rgen_dir, rgen_manifest)
+        rgen_root = rgen_qualification["rootUri"]
+
     common = {
         "__ADMINS__": admin_literal(keys, args.dev_single_key),
         "__THRESHOLD__": "2",
         "__RCASH_ROOT_URI__": rcash_root,
         "__PLATFORM_OWNER__": keys["deployer"]["address"],
-        "__RGEN_ROOT_URI__": cfg.get("rgen_root_uri", ""),
+        "__RGEN_ROOT_URI__": rgen_root,
     }
 
     build = ROOT / "contracts" / "build"
@@ -217,13 +232,30 @@ def main(argv: list[str] | None = None) -> int:
                     "  }\n"
                     "}\n"
                 )
-                node.deploy_and_wait(ensure, secret)
+                _, ensured = node.deploy_and_wait(ensure, secret)
+                if current_identity is not None:
+                    reply = decode(ensured)
+                    if isinstance(reply, list) and len(reply) == 1:
+                        reply = reply[0]
+                    if not (isinstance(reply, tuple) and len(reply) == 3
+                            and reply[0] is True and reply[2] == keys["deployer"]["address"]):
+                        raise SystemExit(f"install: current platform account was not verified: {reply!r}")
                 print("install: platform account ensured")
 
     if not args.dry_run:
         manifest = ROOT / cfg.get("manifest", "deployments/devnet.json")
         manifest.parent.mkdir(parents=True, exist_ok=True)
-        manifest.write_text(json.dumps({"root_uri": root_uri, **state}, indent=2) + "\n")
+        if current_identity is not None:
+            if (node.current_identity() != current_identity or rail_qualification is None
+                    or rgen_qualification is None):
+                raise SystemExit("isolated current identity changed before manifest publication")
+            state["chainIdentity"] = current_identity
+            state["railQualification"] = rail_qualification
+            state["rgenQualification"] = rgen_qualification
+        document = {"root_uri": root_uri, **state}
+        temporary = manifest.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(document, indent=2) + "\n")
+        temporary.replace(manifest)
         print(f"install: wrote {manifest}")
     return 0
 

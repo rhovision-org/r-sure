@@ -38,9 +38,9 @@ rsure-core = { path = "crates/rsure-core" }
 rsure-keystore = { path = "crates/rsure-keystore" }
 rsure-sdk = { path = "crates/rsure-sdk", default-features = false }
 
-rcash-core = { git = "https://github.com/rhovision-org/r-cash", rev = "49b441dea4f5561992387ed670ab263fcd5dd164" }
-rcash-chain = { git = "https://github.com/rhovision-org/r-cash", rev = "49b441dea4f5561992387ed670ab263fcd5dd164", default-features = false }
-rcash-sdk = { git = "https://github.com/rhovision-org/r-cash", rev = "49b441dea4f5561992387ed670ab263fcd5dd164", default-features = false }
+rcash-core = { git = "https://github.com/rhovision-org/r-cash", rev = "9ab393a2f2a6126855aed40026bec579814bb0c7" }
+rcash-chain = { git = "https://github.com/rhovision-org/r-cash", rev = "9ab393a2f2a6126855aed40026bec579814bb0c7", default-features = false }
+rcash-sdk = { git = "https://github.com/rhovision-org/r-cash", rev = "9ab393a2f2a6126855aed40026bec579814bb0c7", default-features = false }
 rchain-crypto = { git = "https://github.com/rhovision-org/rholo", rev = "841cb842876369deaa63e3b3e26c20d60e6c74c6", default-features = false }
 
 serde = { version = "1", features = ["derive"] }
