@@ -20,16 +20,25 @@ in {
 
   contract rgenResolve(@key, ret) = {
     for (@s <<- rgenState) {
-      if (s.get("rgenRootUri").length() == 0) {
+      if (s.get("enabled") == false || s.get("rgenRootUri").length() == 0) {
         ret!((false, "rgen disabled"))
       } else {
         new rCh, Root, kCh in {
           rl!(s.get("rgenRootUri"), *rCh) |
           for (Root <- rCh) {
-            Root!("resolve", key, s.get("minVersion"), *kCh) |
+            // GenRoot returns the version. Enforce the configured floor here.
+            Root!("resolve", key, *kCh) |
             for (@r <- kCh) {
               match r {
-                (true, uri, version) => { ret!((true, uri, version)) }
+                (true, uri, version) => {
+                  match version {
+                    Int => {
+                      if (version >= s.get("minVersion")) { ret!((true, uri, version)) }
+                      else { ret!((false, "rgen unavailable", key)) }
+                    }
+                    _ => { ret!((false, "rgen unavailable", key)) }
+                  }
+                }
                 _ => { ret!((false, "rgen unavailable", key)) }
               }
             }
@@ -41,7 +50,7 @@ in {
 
   contract rgenUri(@key, ret) = {
     for (@s <<- rgenState) {
-      if (s.get("rgenRootUri").length() == 0) {
+      if (s.get("enabled") == false || s.get("rgenRootUri").length() == 0) {
         ret!((false, "rgen disabled"))
       } else {
         new uCh in {

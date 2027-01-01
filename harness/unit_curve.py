@@ -28,6 +28,12 @@ def call(math: str, arm: str, value) -> tuple:
     return actors.invoke(math, arm, json.dumps(value))
 
 
+def delta_call(math: str, engineering, insurer, tolerance=2000):
+    # Four positional inputs. The signed gaps are insurer minus engineering.
+    args = (engineering, insurer, tolerance, 2000)
+    return actors.invoke(math, "curveDelta", ", ".join(map(json.dumps, args)))
+
+
 def main() -> int:
     if not preflight.require_devnet("curve"):
         print("not_run: devnet unavailable")
@@ -55,7 +61,9 @@ def main() -> int:
                          "curve")
 
         A.cover('SureMath@"curveDelta"', "success")
-        delta = call(math, "curveDelta", [LOSS, VALUE, 2000, 2000])[1]
+        reply = delta_call(math, VALUE, LOSS)
+        A.expect_ok("curve delta", reply)
+        delta = reply[1]
         A.expect("reflection has no relative variance gap",
                  delta.get("relativeVarianceGapBps"), 0)
         A.expect("reflection has no shape gap", delta.get("shapeL1Bps"), 0)
@@ -68,10 +76,10 @@ def main() -> int:
         A.cover('SureMath@"curveDelta"', "refusal")
         other_unit = dict(LOSS, unit="bpsOfSomethingElse")
         A.expect_refusal("curve unit mismatch",
-                         call(math, "curveDelta", [other_unit, VALUE, 2000, 2000]),
+                         delta_call(math, VALUE, other_unit),
                          "curve unit")
         A.expect_refusal("bad curve tolerance",
-                         call(math, "curveDelta", [LOSS, VALUE, 10001, 2000]),
+                         delta_call(math, VALUE, LOSS, 10001),
                          "tolerance")
     except Exception as error:
         print(f"curve suite failed: {error}", file=sys.stderr)
