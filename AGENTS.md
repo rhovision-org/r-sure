@@ -70,6 +70,27 @@ make web-test web-build
   source plus static/parser gates, never behavioural verification.
 - Do not modify r-gen, r-cash or r-share from this repository.
 
+## Hardening rules for apps
+
+- A signed write commits to chain identity (network, shard, genesis). Reject a mismatch
+  before signing or POSTing, and assert no side effect.
+- Persist the receipt (signature + original identity) before the send; if storage fails,
+  do not send.
+- Timeout, 5xx, transport error and opaque refusal are UNKNOWN, not "not carried". Only a
+  definite admission refusal clears a receipt; never advise a retry for an ambiguous write.
+- Accepted is not complete: require finality of the inclusion block and read the execution
+  result for that exact block hash. A finalized error is terminal and still costs the fee.
+- Recovery must produce exactly one POST across reload, ambiguous response, timeout,
+  finalized error, storage refusal and review cancellation.
+- Verify pins before side effects (commit, frontend digest and build, node digest, node
+  source, network/shard/genesis). Use a disposable loopback environment and throwaway keys.
+- Every test owns its contexts, servers, queues and page: two-phase teardown, no leaked
+  polling, a fake clock for timeouts, and fresh keys for a "no state" premise.
+- Focused regressions run with retries=0 and fail-on-flaky. Evidence is one
+  machine-checkable JSON scoped to local fixtures, never a public/testnet authorization.
+
+Full rule IDs, rationale and the failure-mode/test matrix: `docs/reference/app-hardening.md`.
+
 ## Documentation
 
 - `docs/` is mdBook source; `docs/book/` is generated and gitignored.
